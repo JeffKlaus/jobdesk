@@ -1,0 +1,113 @@
+{
+  "rev": 0,
+  "jobs": [],
+  "records": {},
+  "learning": {},
+  "batches": [],
+  "runs": [],
+  "requests": [],
+  "created": 0,
+  "profile": {
+    "name": "",
+    "tel": "",
+    "mail": "",
+    "school": "",
+    "faculty": "",
+    "major": "",
+    "degree": "本科",
+    "grad": "2027-06",
+    "start": "2027-01",
+    "days": 5,
+    "workdays": 20,
+    "hours": 2,
+    "studyDays": 30,
+    "company": "",
+    "period": "",
+    "title": "",
+    "english": "尚未确认通过",
+    "salary": [
+      6000,
+      7000
+    ],
+    "hide": [
+      "纯销售",
+      "纯饲养",
+      "长期夜班"
+    ],
+    "cities": [
+      "上海",
+      "赣州",
+      "广州",
+      "深圳"
+    ],
+    "photo": "",
+    "costs": {
+      "上海": {
+        "rent": [
+          1600,
+          2800
+        ],
+        "food": [
+          1000,
+          1550
+        ],
+        "travel": [
+          150,
+          300
+        ],
+        "custom": false
+      },
+      "赣州": {
+        "rent": [
+          500,
+          1100
+        ],
+        "food": [
+          800,
+          1250
+        ],
+        "travel": [
+          80,
+          200
+        ],
+        "custom": false
+      },
+      "广州": {
+        "rent": [
+          1100,
+          2100
+        ],
+        "food": [
+          900,
+          1450
+        ],
+        "travel": [
+          120,
+          280
+        ],
+        "custom": false
+      },
+      "深圳": {
+        "rent": [
+          1400,
+          2600
+        ],
+        "food": [
+          1000,
+          1550
+        ],
+        "travel": [
+          140,
+          300
+        ],
+        "custom": false
+      }
+    },
+    "facts": [],
+    "extra": "",
+    "courses": "",
+    "education": "",
+    "priority": "实习优先",
+    "useFeedback": true
+  }
+}

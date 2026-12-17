@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.webp binary
+*.ttf binary
+*.traineddata binary
+*.wasm binary
+*.wasm.js -text
+*.min.js -text

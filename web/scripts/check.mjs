@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict'
+import { buildSync } from 'esbuild'
+const code=['logic','types','profile','storage','mailbox','mcp','letters'].map(k=>'export * from "./lib/'+k+'.ts"').join(';')
+const {outputFiles}=buildSync({logLevel:"error",stdin:{contents:code,loader:'ts',resolveDir:process.cwd()},platform:'node',format:'esm',bundle:true,write:false,define:{'import.meta.env.DEV':'false','import.meta.env.VITE_DESK_ORIGIN':'""'}})
+const app=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64')).catch(e=>{throw new Error(e.message)})
+try {
+ const d=app.initial()
+ assert.equal(d.profile.name,'')
+ assert.equal(d.profile.facts.length,0)
+ assert.equal(d.jobs.length,0)
+ const t=Date.now()
+ const candidate=app.jobSchema.parse({id:'post-1',company:'示例公司',city:'广州',role:'质量实习',type:'实习',track:'质量检测',source:'企业官网',url:'https://example.org/verify',days:5,months:4,degree:'本科',major:'匹配',unit:'天',pay:[150,180],summary:'质量资料整理。',requires:'核查原始记录。',state:'在列',checked:t,health:'已核对',first:t,skills:['Excel']})
+ d.jobs.push(candidate)
+ assert.deepEqual(app.budget(d.profile,candidate).income,[3000,3600])
+ assert.equal(app.evaluate({...candidate,state:'下线'},d,t).l,3)
+ assert.equal(app.evaluate({...candidate,flags:['纯销售']},d,t).l,3)
+ assert.equal(app.evaluate({...candidate,years:2},d,t).l,3)
+ assert.equal(app.known(d,'Excel'),false)
+ assert.equal(app.evaluate(candidate,d,t).l,2)
+ d.profile.facts.push({title:'Excel',text:'整理课程数据。',level:'独立完成',include:true})
+ assert.equal(app.known(d,'Excel'),true)
+ const forged=new Request('https://example.org/desk/data',{headers:{'oai-authenticated-user-id':'spoof','oai-authenticated-user-email':'test@example.org'}})
+ await assert.rejects(app.owner(forged,{DESK_OWNER:'test@example.org'}))
+ assert.throws(()=>app.sameOrigin(new Request('https://example.org/desk/action',{headers:{origin:'https://elsewhere.example.org','x-folio-action':'desk'}})))
+ await assert.rejects(app.createBatch({},d,[]))
+ assert.equal(d.batches.length,0)
+ console.log('OK. Empty profile, pay, filters, experience levels, owner gate, origins and batch safety.')
+} catch(e) {console.error(e.name,e.message);process.exitCode=1}
