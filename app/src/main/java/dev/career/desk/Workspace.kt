@@ -41,6 +41,7 @@ internal class Workspace @JvmOverloads constructor(app:Application,initial:Desk?
     private var noticeJob:kotlinx.coroutines.Job?=null
     private var guides=Obj()
     private var activeWork: kotlinx.coroutines.Job?=null
+    private var refreshClock:kotlinx.coroutines.Job?=null
     private val context get()=getApplication<Application>()
     private val cache get()=if(cloud) "remote" else "local"
 
@@ -114,7 +115,13 @@ internal class Workspace @JvmOverloads constructor(app:Application,initial:Desk?
     }
     fun tick(){
         val d=desk ?: return
-        if(moment().toLocalDate()!=d.now.toLocalDate() || moment().hour!=d.now.hour) desk=Desk(d.raw,guides)
+        val now=moment()
+        if ((now.toLocalDate()!=d.now.toLocalDate() || now.hour!=d.now.hour) && refreshClock?.isActive!=true) {
+            refreshClock=viewModelScope.launch {
+                val updated=withContext(Dispatchers.Default) { Desk(d.raw,d.guides,now) }
+                if (desk===d) desk=updated
+            }
+        }
         if(paired && !busy && System.currentTimeMillis()-lastRead>30000) work { fetch(false) }
     }
     fun refresh() {

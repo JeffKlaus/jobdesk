@@ -170,7 +170,7 @@ import kotlin.math.*
     }) {
         Column(Modifier.padding(start=3.dp,end=3.dp,top=15.dp)){
             Tag(a,14)
-            V(12);T(j.role,29,C.ink,Bold,leading=1.31f)
+            V(12);T(j.role,29,C.ink,Bold,leading=1.31f,balanced=true)
             V(7);T(j.company,17,C.ink,Med)
             V(8);T(j.location+"  ·  "+v.s("type"),14,C.gray)
             V(22);T(j.quote,24,C.ink,Semi)

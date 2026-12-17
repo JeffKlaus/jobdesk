@@ -160,7 +160,9 @@ internal val LocalMotionSetting=staticCompositionLocalOf { mutableStateOf(false)
     val navigateBack:()->Unit = {
         if(!returning && w.stack.isNotEmpty()){returning=true;w.pop()}
     }
-    val preview=if(drag.isNaN())backEffect.value else drag
+    // Read the live progress only while drawing a layer. A frame must not
+    // recompose the page stack, re-run the lists or rebuild the WebView.
+    fun preview():Float = if(drag.isNaN())backEffect.value else drag
     val focus=LocalFocusManager.current
 
     LaunchedEffect(list) {
@@ -204,10 +206,12 @@ internal val LocalMotionSetting=staticCompositionLocalOf { mutableStateOf(false)
     }
     val activeTabs=displayed.isEmpty()
     val paint=C
-    val dim=if(displayed.size>1)1f else preview
+    val deep=displayed.size>1
+    fun dim():Float = if(deep)1f else preview()
     Box(Modifier.fillMaxSize().background(paint.paper)) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             if(!reduce){
+                val dim=dim()
                 val s=1f-.033f*dim
                 scaleX=s;scaleY=s
                 translationX=-size.width*.07f*dim
@@ -229,11 +233,17 @@ internal val LocalMotionSetting=staticCompositionLocalOf { mutableStateOf(false)
             }
             if(WindowInsets.ime.getBottom(LocalDensity.current)==0) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(BottomSafe+96.dp)
-                    .graphicsLayer { alpha=1f-dim }
+                    .graphicsLayer { alpha=1f-dim() }
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(
                         listOf(Color.Transparent,paint.paper.copy(.26f),paint.paper.copy(.54f),paint.paper.copy(.9f)))))
                 Box(Modifier.align(Alignment.BottomCenter).padding(bottom=BottomSafe+13.dp)
-                    .graphicsLayer {alpha=1f-dim;translationY=size.height*dim*.82f;scaleX=1f-dim*.08f;scaleY=scaleX}){
+                    .graphicsLayer {
+                        val dim=dim()
+                        alpha=1f-dim
+                        translationY=size.height*dim*.82f
+                        scaleX=1f-dim*.08f
+                        scaleY=scaleX
+                    }){
                     CompositionLocalProvider(LocalGlass provides backdrop) {
                         Dock(w.screen,D.inbox.size){if(activeTabs)w.tab(it)}
                     }
@@ -244,19 +254,23 @@ internal val LocalMotionSetting=staticCompositionLocalOf { mutableStateOf(false)
             val layers=displayed.takeLast(2)
             for(r in layers)key(r.key){
                 val isTop=r==displayed.last()
-                val showing=if(isTop)preview else 1f
-                val backScale=if(isTop)0f else preview
                 if(isTop){
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.087f*showing)).pointerInput(Unit) {
+                    Box(Modifier.fillMaxSize().drawBehind {
+                        val value=preview()
+                        if(value>0f)drawRect(Color.Black,alpha=.087f*value)
+                    }.pointerInput(Unit) {
                         awaitPointerEventScope { while(true) awaitPointerEvent().changes.forEach { it.consume() } }
                     })
                 }
                 Box(Modifier.fillMaxSize().graphicsLayer {
+                    val progress=preview()
+                    val showing=if(isTop)progress else 1f
+                    val backScale=if(isTop)0f else progress
                     val dist=1f-showing
                     val rear=backScale*.033f
                     scaleX=if(reduce)1f else 1f-dist*.027f-rear;scaleY=scaleX
                     translationX=if(reduce)0f else size.width*(dist*.986f-backScale*.07f)
-                    if(reduce)alpha=showing
+                    alpha=if(reduce)showing else 1f
                     clip=true
                     shape=RoundedCornerShape((if(reduce)0f else min(1f,dist*5f+backScale)*29f).dp)
                     shadowElevation=if(isTop && !reduce)(19f*sin(PI*showing).toFloat()).coerceAtLeast(0f).dp.toPx() else 0f

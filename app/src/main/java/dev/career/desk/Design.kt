@@ -76,11 +76,13 @@ internal val Advice.tint:Color @Composable get()=when(this) {
 @Composable internal fun T(
     text:String, size:Int=15, color:Color=C.ink, weight:FontWeight=FontWeight.Normal,
     modifier:Modifier=Modifier, lines:Int=Int.MAX_VALUE,align:TextAlign?=null,space:Float=if(size>=26)-.85f else if(size>=17)-.29f else -.08f,
-    leading:Float=if(size>=26)1.23f else 1.43f
+    leading:Float=if(size>=26)1.23f else 1.43f,
+    balanced:Boolean=false
 ) {
     Text(text,modifier,color,fontSize=size.sp,fontWeight=weight,letterSpacing=space.sp,textAlign=align,
         lineHeight=(size*leading).sp,maxLines=lines,overflow=TextOverflow.Ellipsis,
-        style=TextStyle(platformStyle=PlatformTextStyle(includeFontPadding=false),lineHeightStyle=LineHeightStyle(LineHeightStyle.Alignment.Center,LineHeightStyle.Trim.Both)))
+        style=TextStyle(platformStyle=PlatformTextStyle(includeFontPadding=false),
+              lineBreak=if(balanced) LineBreak.Heading else LineBreak.Simple,lineHeightStyle=LineHeightStyle(LineHeightStyle.Alignment.Center,LineHeightStyle.Trim.Both)))
 }
 internal val Med=FontWeight.Medium
 internal val Semi=FontWeight.SemiBold

@@ -111,7 +111,7 @@ internal val LocalOnRoot=staticCompositionLocalOf {false}
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment=Alignment.CenterVertically){
                     if(a.isStarred){Glyph(R.drawable.ic_bookmark,C.blue,14);H(4)}
-                    T(j.role,16,C.ink,Semi,Modifier.weight(1f),lines=2,leading=1.28f)
+                    T(j.role,16,C.ink,Semi,Modifier.weight(1f),lines=2,leading=1.32f,balanced=true)
                 }
                 V(7)
                 T(listOf(j.company,j.city,if(j.days>0&&!stage)"${j.days} 天/周" else "").filter(String::isNotBlank).joinToString(" · "),

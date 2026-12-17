@@ -128,8 +128,16 @@ internal class Budget(j:Job,p:Plan) {
 internal enum class Advice(val text:String) {
     APPLY("建议投递"), LEARN("建议补技能"), CHECK("需要核实"), SKIP("建议跳过")
 }
+private fun feedbackDelta(row:Obj?):Int = when {
+    row==null -> 0
+    row.flag("hidden") -> -1
+    row.s("stage")=="面试" || row.s("stage")=="录用" -> 3
+    row.flag("star") || row.optLong("sentAt")>0 -> 1
+    else -> 0
+}
+
 internal class Match(
-    val j:Job, val r:Obj, val plan:Plan, val study:Obj, val guides:Obj, val time:ZonedDateTime, val all:List<Job>, val records:Obj
+    val j:Job, val r:Obj, val plan:Plan, val study:Obj, val guides:Obj, val time:ZonedDateTime, relatedFeedback:Int
 ) {
     val isStarred = r.flag("star")
     val hidden = r.flag("hidden")
@@ -215,22 +223,24 @@ internal class Match(
             "正式优先" -> points+=if(j.internship)-35 else 55
             "同等考虑" -> if(j.internship) points-=35
         }
-        if(plan.raw.flag("useFeedback",true)) {
-            var feedback = 0
-            all.filter { it.track==j.track && it.id!=j.id }.forEach { a ->
-                val row=records.o(a.id)
-                feedback+=when { row.flag("hidden")->-1; row.s("stage") in listOf("面试","录用")->3; row.flag("star") || row.optLong("sentAt")>0->1;else->0 }
-            }
-            points+=feedback.coerceIn(-6,6)
-        }
-        score=points
+        score=points+relatedFeedback.coerceIn(-6,6)
     }
 }
 internal class Desk(val raw:Obj, val guides:Obj, val now:ZonedDateTime=moment()) {
     val plan = Plan(raw.o("profile"))
     val records = raw.o("records")
     val jobs = raw.objects("jobs").map(::Job)
-    val rows = jobs.map { Match(it,records.o(it.id),plan,raw.o("learning"),guides,now,jobs,records) }
+    // Each signal is counted once per track. Exclude the candidate itself
+    // before applying the cap so favourites never count twice.
+    private val useFeedback=plan.raw.flag("useFeedback",true)
+    private val totals=if(useFeedback) jobs.groupingBy { it.track }.fold(0) { acc,job ->
+        acc+feedbackDelta(records.optJSONObject(job.id))
+    } else emptyMap()
+    val rows = jobs.map { job ->
+        val row=records.o(job.id)
+        val others=if(useFeedback) totals.getValue(job.track)-feedbackDelta(row) else 0
+        Match(job,row,plan,raw.o("learning"),guides,now,others)
+    }
         .sortedWith(compareByDescending<Match> { it.score }.thenByDescending { it.j.added }.thenBy { it.j.id })
     val live = rows.filter { it.advice!=Advice.SKIP && !it.hidden }
     val todo = rows.filter { it.stage=="待投递" && !it.hidden }

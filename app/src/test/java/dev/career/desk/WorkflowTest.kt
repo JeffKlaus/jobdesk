@@ -40,6 +40,27 @@ class WorkflowTest {
     private fun blocked(job:Obj)=assertEquals(Advice.SKIP,read(job).advice)
     private fun fails(task:()->Any){assertTrue(runCatching{ task() }.isFailure)}
 
+    @Test fun onlyOtherJobsInTheSameTrackContributeFeedback(){
+        val seed=siteData()
+        val jobs=(0..7).map { listing("code"+it).put("track",if(it==7)"生物实验" else "质量检测") }
+        seed.put("jobs",JSONArray(jobs))
+        val baseline=Desk(validateSnapshot(Obj(seed.toString())),guides,time)
+        val records=seed.o("records")
+        records.put("code0",obj("star" to true))
+        records.put("code1",obj("hidden" to true))
+        records.put("code2",obj("stage" to "面试","sentAt" to 1L))
+        records.put("code3",obj("stage" to "录用"))
+        records.put("code4",obj("sentAt" to 1L))
+        records.put("code7",obj("stage" to "面试"))
+        val input=Desk(validateSnapshot(Obj(seed.toString())),guides,time)
+        fun scores(d:Desk)=(0..7).map { n->
+            d.row("code"+n)!!.score-baseline.row("code"+n)!!.score
+        }
+        assertEquals(listOf(21,6,4,4,6,6,6,0),scores(input))
+        seed.o("profile").put("useFeedback",false)
+        assertEquals(listOf(15,0,0,0,0,0,0,0),scores(Desk(validateSnapshot(seed),guides,time)))
+    }
+
     @Test fun emptyEvidenceIsNotNegative(){
         val input=siteData().put("jobs",JSONArray().put(listing()))
         input.o("profile").put("facts",JSONArray())

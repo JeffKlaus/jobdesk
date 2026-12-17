@@ -51,11 +51,23 @@ private val tabIcons=listOf(R.drawable.ic_calendardays,R.drawable.ic_briefcasebu
     val soft=LocalLightMotion.current
     var drag by remember(count){mutableFloatStateOf(Float.NaN)}
     var down by remember(count){mutableStateOf(false)}
-    var stretching by remember(count){mutableStateOf(false)}
+    var release by remember(count){mutableIntStateOf(0)}
+    var tracking by remember(count){mutableStateOf(false)}
     var direction by remember { mutableFloatStateOf(0f) }
     var width by remember {mutableIntStateOf(0)}
-    val target=if(drag.isNaN()) selectedIndex.toFloat() else drag
-    val follower=animateFloatAsState(target,if (soft || !drag.isNaN())snap() else spring(.79f,610f,.001f),label="active position")
+    val target=selectedIndex.toFloat()
+    val follower=remember(count){Animatable(target)}
+    // Keep touch samples in the drawing phase. Hand off the exact last
+    // position on release, including a cancelled swipe to the same tab.
+    fun position():Float = if(drag.isNaN()) follower.value else drag
+    LaunchedEffect(count,selectedIndex,release,soft) {
+        if(!tracking && !drag.isNaN()) {
+            follower.snapTo(drag)
+            drag=Float.NaN
+        }
+        if(soft) follower.snapTo(target)
+        else if(follower.value!=target) follower.animateTo(target,spring(.79f,610f,.001f))
+    }
     val expand=animateFloatAsState(if(down && !soft)1f else 0f,if(down)tween(100,easing=Ease) else spring(.66f,480f),label="press scale")
     val k=if(dock) 55.dp else 36.dp
     val cs=if(dock)palette.blue else palette.ink
@@ -86,7 +98,7 @@ private val tabIcons=listOf(R.drawable.ic_calendardays,R.drawable.ic_briefcasebu
                         val dy=f.position.y-first.position.y
                         if(!sliding && abs(dy)>viewConfiguration.touchSlop && abs(dy)>abs(dx)){rejected=true;break}
                         if(abs(dy)>size.height*1.38f){rejected=true;break}
-                        if(!sliding && abs(dx)>viewConfiguration.touchSlop*.52f){sliding=true;stretching=true}
+                        if(!sliding && abs(dx)>viewConfiguration.touchSlop*.52f){sliding=true;tracking=true}
                         if(sliding){
                             val value=if(startItem==start)start+dx/unit else f.position.x/unit-.5f
                             val clamped=value.coerceIn(0f,n-1)
@@ -108,7 +120,10 @@ private val tabIcons=listOf(R.drawable.ic_calendardays,R.drawable.ic_briefcasebu
                         }
                     } while(true)
                 }finally{
-                    down=false;stretching=false;direction=0f;drag=Float.NaN
+                    down=false
+                    direction=0f
+                    tracking=false
+                    if(sliding)release++
                 }
             }
         }) {
@@ -116,9 +131,9 @@ private val tabIcons=listOf(R.drawable.ic_calendardays,R.drawable.ic_briefcasebu
         val tint=if(dock) palette.blue.copy(if(palette.dark).19f else .103f) else if(palette.dark)Color(0xFF3B3D44) else palette.card
         Box(Modifier.width(cell).matchParentHeight(k)
             .graphicsLayer {
-                val at=follower.value
+                val at=position()
                 translationX=at*width/n
-                val momentum=if(soft)0f else min(.11f,abs(at-target)*.055f)+abs(direction)*.24f
+                val momentum=if(soft)0f else if(!drag.isNaN())abs(direction)*.32f else min(.11f,abs(at-target)*.055f)
                 scaleX=1f+expand.value*(if(dock).058f else .02f)+momentum
                 scaleY=1f+expand.value*(if(dock).07f else .046f)-momentum*.29f
             }
@@ -132,7 +147,7 @@ private val tabIcons=listOf(R.drawable.ic_calendardays,R.drawable.ic_briefcasebu
             Row(Modifier.fillMaxWidth().heightIn(min=k).then(if(active)
                 Modifier.clearAndSetSemantics{}.drawWithContent {
                     val w=size.width/n
-                    val start=follower.value*w
+                    val start=position()*w
                     clipRect(left=start,top=-10f,right=start+w,bottom=size.height+10f){this@drawWithContent.drawContent()}
                 } else Modifier),verticalAlignment=Alignment.CenterVertically) {
                 labels.forEachIndexed { i,label->
@@ -145,7 +160,7 @@ private val tabIcons=listOf(R.drawable.ic_calendardays,R.drawable.ic_briefcasebu
                         } else Modifier)
                         .graphicsLayer{
                             if(dock&&!soft) {
-                                val closeness=(1f-abs(follower.value-i)).coerceIn(0f,1f)
+                                val closeness=(1f-abs(position()-i)).coerceIn(0f,1f)
                                 scaleX=1f+expand.value*closeness*.09f;scaleY=scaleX
                                 translationY=-expand.value*closeness*1.75.dp.toPx()
                             }
