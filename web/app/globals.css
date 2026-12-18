@@ -1,3 +1,4 @@
+/* Base surfaces and controls. */
 @import "./sheets.css";
 :root{color-scheme:light;--paper:#f5f6f8;--title:#18191d;--black:#1d1e21;--muted:#666c78;--turbo:cubic-bezier(.2,.87,.23,1);--line:#16182214;--mist:#eaeaea;--ice:#fff;--inset:max(19px,env(safe-area-inset-left));--bot:env(safe-area-inset-bottom,0px);--top:env(safe-area-inset-top,0px);--accent:#007aff;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue","Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",Arial,sans-serif;font-synthesis:none;color:var(--title);background:var(--paper);text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -17,7 +18,7 @@ strong,b{font-weight:625}
 ::selection{background:#d5dbdf;color:var(--black)}
 .layer{position:absolute;inset:0;isolation:isolate;overflow:hidden;background:var(--paper);backface-visibility:hidden;transform-origin:center;overscroll-behavior:none}
 .layer.underLayer,.layer.leaving{pointer-events:none}.layer.underLayer{opacity:.38;transform:scale(.953)}
-.underLayer:has(~ .underLayer){visibility:hidden}
+.underLayer:has(~ .underLayer:not([hidden])){visibility:hidden}
 .welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:15px;color:var(--title);text-align:center}
 .loadingLine{height:3px;border-radius:4px;background:var(--line);width:86px;overflow:hidden;margin-top:8px}
 .loadingLine span{height:100%;display:block;width:36px;background:var(--black);border-radius:3px;animation:loader 1.1s var(--turbo) infinite}

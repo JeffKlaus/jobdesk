@@ -8,9 +8,10 @@ export const lesson=(s:string):Lesson=>Object.hasOwn(catalogue,s)?catalogue[s]:{
 export function timeBudget(p:Profile,j?:Job,t=Date.now()){const ds=Math.min(p.studyDays,j?Math.max(0,inDays(j.deadline,t)):Infinity);return Math.floor(ds*p.hours)}
 export function budget(p:Profile,j:Job){
  const c=p.costs[j.city];const n=j.unit==='月'?1:Math.min(p.workdays,j.days>0?Math.round(4*j.days):p.workdays);
- const income=j.pay.map(x=>x*n+j.subsidy);const costs={rent:j.room==='免费'?[0,0]:c.rent,food:j.food?[0,0]:c.food,travel:c.travel};
+ const mealCredit=j.mealCredit??Number(j.perks?.match(/每月餐卡\s*([0-9]{2,4})\s*元/)?.[1]||0);
+ const income=j.pay.map(x=>x*n+j.subsidy);const costs={rent:j.room==='免费'?[0,0]:c.rent,food:j.food?[0,0]:c.food.map(n=>Math.max(0,n-mealCredit)),travel:c.travel};
  const spend=[0,1].map(i=>costs.rent[i]+costs.food[i]+costs.travel[i]);const balance=[income[0]-spend[1],income[1]-spend[0]];
- return {income,costs,n,spend,balance,has:j.pay[1]>0,base:c.custom,caption:!j.pay[1]?'收入待确认':balance[0]>=0?'预算可覆盖':balance[1]<0?'预计需补贴':'视租住成本而定'}
+ return {income,costs,n,spend,balance,mealCredit,has:j.pay[1]>0,base:c.custom,caption:!j.pay[1]?'收入待确认':balance[0]>=0?'预算可覆盖':balance[1]<0?'预计需补贴':'视租住成本而定'}
 }
 export const closed=(j:Job,t=Date.now())=>j.state==='下线'||j.state==='过期'||remain(j.deadline,t)<0;
 export const known=(d:Desk,s:string)=>d.profile.facts.some(f=>f.title===s&&['独立完成','带教下完成'].includes(f.level))||!!d.learning[s]?.passed&&!lesson(s).lab;
@@ -67,7 +68,7 @@ export function evaluate(j:Job,d:Desk,t=Date.now()){
 export type Ranked=ReturnType<typeof evaluate>;
 export const ranked=(d:Desk,t=Date.now())=>d.jobs.map(j=>evaluate(j,d,t)).sort((a,b)=>b.score-a.score||b.j.first-a.j.first||a.j.id.localeCompare(b.j.id));
 export function picks(rows:Ranked[],limit=5){
- const pool=rows.filter(a=>a.l!==3&&active(a.r));const result:Ranked[]=[];
+ const pool=rows.filter(a=>a.l!==3&&active(a.r)&&!a.j.checkedNote?.includes('仅见企业列表'));const result:Ranked[]=[];
  for(const r of pool){if(result.length>=limit)break;if(!result.some(b=>b.j.company===r.j.company))result.push(r)}
  for(const r of pool)if(result.length<limit&&!result.includes(r))result.push(r);
  return result
@@ -93,7 +94,7 @@ export function digest(d:Desk,mode:'晨报'|'晚报',t=Date.now(),since?:number)
  return {mode,newCount:all.filter(a=>a.l!==3).length,jobs:shortlist.map(a=>({id:a.j.id,company:a.j.company,role:a.j.role,city:a.j.city,choice:a.label,why:a.why[0],ask:a.ask[0],url:a.j.url})),notices,quiet:mode==='晚报'&&!shortlist.length&&!notices.length}
 }
 export function lessons(d:Desk,t=Date.now()){
- const list=ranked(d,t).filter(a=>!a.expired&&!a.no.length&&!a.r.hidden&&a.j.first>=t-30*86400000);
+ const list=ranked(d,t).filter(a=>!a.expired&&!a.no.length&&!a.r.hidden&&!a.j.checkedNote?.includes("仅见企业列表")&&a.j.first>=t-30*86400000);
  const names=Array.from(new Set([...list.flatMap(a=>a.j.skills),...Object.keys(d.learning)]));
  return names.map(s=>{const rows=list.filter(a=>a.j.skills.includes(s));const item=lesson(s);
  const unlock=rows.filter(a=>a.possible.length===1&&a.possible[0]===s&&!a.hardSkills.length&&a.need<=a.h&&a.l===1);

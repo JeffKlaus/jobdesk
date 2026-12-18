@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {marketAllowed,boardOf} from './market';
 import {type Desk,type Job,type Run,day,dt,simple,id,cities,str,jobSchema,validDate} from './types';
 import {normalizeJob,mergeJob,sameJob} from './letters';
 import {rnd,check,DeskError} from './storage';
@@ -7,7 +8,7 @@ import {rnd,check,DeskError} from './storage';
 
 export function sourceAllowed(s:string){
  const u=new URL(s);
- return u.origin==='https://www.shixiseng.com'&&/^\/intern\/inn_[a-z0-9]{10,20}$/.test(u.pathname)&&(!u.search||u.search==='?pcm=pc_SearchList')||
+ return marketAllowed(s)||u.origin==='https://www.shixiseng.com'&&/^\/intern\/inn_[a-z0-9]{10,20}$/.test(u.pathname)&&(!u.search||u.search==='?pcm=pc_SearchList')||
  u.origin==='https://www.qfyy.com.cn'&&u.pathname==='/join-list'&&/^(?:\?page=\d{1,2})?$/.test(u.search)||
  u.origin==='https://obiosh.com'&&/^\/RD_Technology\/\d{1,5}$/.test(u.pathname)&&!u.search
 }
@@ -27,6 +28,12 @@ export function extractState(j:Job,s:string){
    const altered=!!terms&&j.unit==='天'&&j.pay[0]>0&&((+terms[1]!==j.pay[0]||+terms[2]!==j.pay[1])&&!j.id.startsWith('obio-')||(+terms[3]!==j.days&&j.days>0)||(+terms[4]!==j.months&&j.months>0));
    return {state,deadline,note:down?'招聘页显示“当前职位已下线”。':altered?'薪酬或出勤与记录不同，需重新核对。':'已检查投递入口及截止信息。',changed:altered&&!down};
  }
+ if(boardOf(j.url)){
+   if(/安全验证|请进行验证|请稍候|登录后查看|连接安全性/.test(s.slice(0,160)))return null;
+   if(/该职位已下线|职位已下架|该职位已关闭|已停止招聘|职位已过期/.test(s.slice(0,450)))return {state:'下线' as const,deadline:j.deadline,note:'平台显示岗位已下线。',changed:false};
+   if(!/职位描述|岗位职责|任职要求|职位信息/.test(s)||!t.includes(tidy(j.city))||!t.includes(tidy(j.role))||!t.includes(tidy(j.company)))return null;
+   return {state:j.state,deadline:j.deadline,note:'已读取职位正文。入职时间和名额请与招聘方核对。',changed:false}
+ }
  const confirmed=j.id==='obio-lab'?t.includes('实验室技术员')&&t.includes('个人姓名+毕业院校+专业+应聘职位+意向城市'):
  j.id==='qf-intern'?t.includes('不承诺转正')&&t.includes('实习协议')&&t.includes('赣州'):
  t.includes(tidy(j.role.split('（')[0]))&&t.includes(tidy(j.city));
@@ -43,9 +50,17 @@ export async function publicHtml(link:string,timeout=8500){
  if(!resp.ok||!resp.body||!resp.headers.get('content-type')?.includes('text/html')){
   await resp.body?.cancel();throw new DeskError(resp.status!==200?'HTTP '+resp.status:'该格式需要人工复核')
  }
- const r=resp.body.getReader(),decoder=new TextDecoder('utf-8');let html='',bytes=0;
- while(true){const chunk=await r.read();if(chunk.done)break;bytes+=chunk.value.byteLength;if(bytes>1600000){await r.cancel();throw new DeskError('正文过大，转人工复核')}html+=decoder.decode(chunk.value,{stream:true})}
- return html+decoder.decode()
+ const r=resp.body.getReader(),limit=link.includes('www.zhaopin.com/')?3400000:1600000;
+ const chunks:Uint8Array[]=[];let bytes=0;
+ while(true){
+   const chunk=await r.read();if(chunk.done)break;bytes+=chunk.value.byteLength;
+   if(bytes>limit){await r.cancel();throw new DeskError('正文过大，转人工复核')}
+   chunks.push(chunk.value)
+ }
+ const buf=new Uint8Array(bytes);let offset=0;
+ for(const x of chunks){buf.set(x,offset);offset+=x.byteLength}
+ const meta=resp.headers.get('content-type')+' '+new TextDecoder().decode(buf.subarray(0,2500));
+ return new TextDecoder(/(?:charset|encoding)\s*=\s*["']?(gbk|gb2312|gb18030)/i.test(meta)?'gb18030':'utf-8').decode(buf)
 }
 export async function fetchPublic(link:string){return parseSource(await publicHtml(link))}
 export async function verifySources(d:Desk,ids:string[]){

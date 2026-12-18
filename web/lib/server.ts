@@ -2,7 +2,7 @@ import {type Env,json,common,locate,owner,sameOrigin,readBody,readJson,check,dig
 import {change} from './actions';
 import {ingest} from './source';
 import {registerPDF} from './mailbox';
-import {letters} from './letters';
+import {letters,sameJob} from './letters';
 import {day,clock} from './types';
 import {bridgePage} from './mobile';
 
@@ -45,8 +45,31 @@ export async function router(r:Request,e:Env){
   if(op==='action'){
    const a=await readJson(r);
    if(a.op==='signature')return json({result:await signature(locate(d,a.id),d)});
+   const first=d.runs[0];
+   const old=a.op==='discover'?new Map(d.jobs.map(j=>[j.id,JSON.stringify(j)])):null;
    const result=await change(e,d,a);
-   await save(e,s);return json({data:d,result})
+   if(a.op==='readDetail'||(a.op==='discover'&&d.runs[0]===first))return json({data:d,result});
+   try{await save(e,s)}
+   catch(err){
+     if(!old||!(err instanceof DeskError)||err.status!==409)throw err;
+     // A search can overlap a star/note edit. Rebase only unchanged listings on the latest snapshot.
+     const fresh=await open(e),dest=fresh.d,run=d.runs[0],duplicate=dest.runs.find(x=>x.rid===run.rid);
+     if(duplicate)return json({data:dest,result:duplicate});
+     if(dest.profile.cities.join()!==d.profile.cities.join())throw err;
+     const priorCount=run.added;run.added=0;
+     for(const j of d.jobs){
+       const base=old.get(j.id);
+       if(!base){
+         if(!dest.jobs.some(v=>sameJob(j,v))){dest.jobs.push(j);run.added++}
+       }else if(JSON.stringify(j)!==base){
+         const index=dest.jobs.findIndex(x=>x.id===j.id);
+         if(index>=0&&JSON.stringify(dest.jobs[index])===base)dest.jobs[index]=j
+       }
+     }
+     if(run.added!==priorCount)run.note+=' 已合并其他设备的重复岗位。';
+     dest.runs.unshift(run);await save(e,fresh);return json({data:dest,result:run})
+   }
+   return json({data:d,result})
   }
   throw new DeskError('未找到操作。',404)
  }catch(e1){

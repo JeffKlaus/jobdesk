@@ -1,0 +1,209 @@
+/* Depth lives in navigation and direct manipulation. Static screens stay quiet. */
+:root{--edge:rgba(26,43,73,.11);--panel-solid:#fff;--hover:rgba(0,111,237,.074);--selected:#0075ef;--tone:#171a2210;--floating:rgba(252,253,255,.88);--glass-rim:#ffffffde;--focus:#147ae6;--ease-out:cubic-bezier(.18,.83,.19,1);--lift:0 17px 52px #1c314519,0 4px 13px #243d5a0c,0 0 0 .6px #38557d14}
+.appShell{background:var(--page);overflow:clip}
+.layer.leaving{z-index:3}
+.layer.underLayer{pointer-events:none}
+.layer.tabPage:has(.home).underLayer{opacity:0}
+.appShell .layer{backface-visibility:hidden}
+.layer .home,.sheet .sheetContent,.sheet .reader,.sheet .sidebar,.pickerPanel{scrollbar-gutter:auto;scrollbar-color:#868d983d transparent;overscroll-behavior:contain;scrollbar-width:thin}
+.flowWindow,.flowLive{position:relative;min-width:0;display:flow-root;overflow-anchor:none}
+.flowWindow{isolation:isolate}
+.flowPast{position:absolute;inset:0;overflow:clip;overflow-clip-margin:5px;pointer-events:none;user-select:none;z-index:0}
+.flowPast:empty{display:none}
+.flowLive{z-index:1;transform-origin:center min(50%,35svh)}
+.flowPast .flowLive{z-index:auto}
+.recFlow,.recFlow>.flowLive{height:100%}
+.flowWindow .recPanel,.flowWindow .subscene,.flowWindow .results,.flowPast *{animation:none}
+.flowWindow .flowPast *{transition:none!important}
+.postcards{grid-area:1/1/2/-1;position:relative;width:100%;aspect-ratio:1830/784;isolation:isolate}
+.panorama .postcards img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transform-origin:50% 68%;pointer-events:none}
+.panorama .postcards img:first-child{opacity:1}
+.panorama button{z-index:4}
+.appShell .moreJobs{padding:0 9px;min-height:44px;border-radius:24px;margin-inline:-6px}
+.appShell .moreJobs svg,.boardLink svg,.feedLine svg,.dockLens svg,.pickButton svg,.line svg{transition:transform .35s var(--ease-out),color .19s}
+.appShell .cityRail,.sheet .miniRail,.sheet .library .miniRail{min-height:46px;border-radius:26px}
+.liquid:not(.glide) .lens{transition:transform .46s cubic-bezier(.18,.89,.22,1.055)}
+.liquid button{transition:background-color .16s,color .18s,box-shadow .26s,transform .3s var(--ease-out)}
+.liveNumber{animation:countIn .32s var(--ease-out)}
+@keyframes countIn{from{opacity:.15;transform:translate3d(0,6px,0) scale(.95)}}
+.feedLine{display:flex;align-items:center;justify-content:center;padding-top:13px}
+.feedLine button{font-size:13px;min-height:44px;color:var(--muted);border-radius:23px;padding:0 12px;gap:6px;white-space:normal}
+.feedLine i{display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.56}
+.feedLine .active{background:var(--selected);animation:looking 1.2s ease-in-out infinite alternate}
+@keyframes looking{from{opacity:.4;box-shadow:0 0 0 1px transparent}to{opacity:1;box-shadow:0 0 0 5px var(--hover)}}
+.pickButton{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:45px;min-width:0;width:100%;padding:10px 13px 10px 14px;color:var(--title);font-size:15px;font-weight:470;background:var(--tone);border:1px solid transparent;border-radius:15px;outline-offset:2px;line-height:1.3;text-align:left}
+.pickButton span,.pickItem span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pickButton svg{color:var(--muted)}
+.pickButton[aria-expanded=true],.pickButton:focus-visible{background:var(--panel-solid);box-shadow:0 0 0 3px var(--hover);border-color:var(--edge);outline:none}
+.pickButton[aria-expanded=true] svg{color:var(--selected);transform:rotate(180deg)}
+.pickButton[aria-haspopup=dialog][aria-expanded=true] svg{transform:scale(1.08)}
+.pickButton:active:not(:disabled){transform:scale(.98)}
+.filterDetail .pickButton{min-height:43px;font-size:14px;border-radius:14px;padding:9px 11px}
+.controlRow .pickButton{flex:1;min-width:110px;width:auto}
+.pickerPanel{position:fixed;z-index:3000;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;outline:0;padding:6px;box-shadow:var(--lift),inset 0 1px 1px var(--glass-rim);border:.8px solid var(--glass-rim);border-radius:24px;isolation:isolate;background:var(--floating);-webkit-backdrop-filter:blur(27px) saturate(160%);backdrop-filter:blur(27px) saturate(160%);scroll-padding-block:6px}
+.pickerExit{pointer-events:none}
+.pickItem{display:flex;align-items:center;justify-content:space-between;text-align:left;color:var(--title);padding:9px 14px;min-height:43px;width:100%;border-radius:17px;gap:16px;font-size:15px;letter-spacing:-.012em}
+.pickItem+.pickItem{margin-top:2px}
+.pickItem[aria-selected=true]{color:var(--selected);font-weight:600;background:var(--hover)}
+.pickItem:focus{outline:none}
+.pickItem:focus-visible{box-shadow:inset 0 0 0 1.5px var(--focus)}
+.datePanel{padding:10px 11px;overflow-x:hidden}
+.calTop,.calActions,.calTime{display:flex;align-items:center;justify-content:space-between;font-size:15px}
+.calTop button,.calCells button,.calActions button{border-radius:15px;min-height:40px;min-width:0;font-size:15px}
+.calTop button,.calActions button{padding:0 11px;color:var(--accent);font-weight:550}
+.calCells{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px 1px;margin-block:7px;overflow:hidden}
+.calCells.months{grid-template-columns:repeat(3,minmax(0,1fr))}
+.calCells small{text-align:center;color:var(--muted);font-size:12px;line-height:21px}
+.calCells button[data-today=true]{color:var(--selected);font-weight:720}
+.calCells button[aria-current=date]{background:var(--selected);color:#fff}
+.calTime input{max-width:126px;padding:8px}
+.calActions{border-top:1px solid var(--line);margin-top:8px;padding-top:4px}
+.boardLink{display:flex;gap:10px;align-items:center;min-height:54px;line-height:1.5;border-bottom:1px solid var(--line);transition:background .24s,color .24s,transform .3s var(--ease-out)}
+.boardLink b{font-size:16px;font-weight:590}
+.boardLink span{margin-left:auto;font-size:13px;color:var(--muted)}
+.boardLink svg{color:var(--accent)}
+.card .miniRail+.search{margin-top:12px;margin-bottom:7px}
+.coverage{padding-block:10px 6px;margin-top:10px;border-top:1px solid var(--line)}
+.coverRow{display:flex;align-items:center;font-size:13px;line-height:1.35;gap:2px}
+.coverRow>*{text-align:center;flex:1;padding:6px 0}
+.coverRow>:first-child{flex:1.38;text-align:left}
+.coverRow b{font-weight:550}
+.coverRow span[data-condition="需打开"],.coverRow span[data-condition="仅线索"]{color:#996610}
+.coverRow span[data-condition="访问失败"]{color:#bf4643}
+.coverRow span[data-condition="已核对"]{color:#087849}
+@media(min-width:751px){
+ .appShell .layer.tabPage .splitView .sheetContent{padding-bottom:0}
+ .appShell .layer.tabPage .splitView .sidebar{padding-bottom:calc(28px + var(--bot))}
+ .sheet .library .sidebar{scroll-padding-bottom:12px}
+ .library .filterDetail{margin-top:17px}
+ .library .filterDetail .formGrid{gap:12px 11px}
+ .library .checkGroup{row-gap:8px}
+ .library .checkGroup label{min-height:32px}
+ .sheet .reader>.sectionHeading:first-child{margin-top:9px}
+ .sheet .flowWindow .sectionHeading:first-child{margin-top:7px}
+}
+@media(min-width:751px) and (max-height:790px){
+ .library.sheet .sheetBar{padding-block:calc(14px + var(--top)) 9px}
+ .library .sidebar{padding-top:5px}
+ .library .filterDetail{margin-top:12px}
+ .library .filterDetail .formGrid{gap:9px 10px;margin:10px auto 2px}
+ .library .search{margin-bottom:10px;min-height:41px;height:41px}
+ .library .filterDetail .field{gap:4px}
+ .library .checkGroup{margin:8px auto}
+ .library .filterDetail .pickButton{min-height:39px;padding-block:7px}
+ .library .controlRow{margin-block:6px 0}
+ .library .sidebar .checkGroup label{min-height:27px}
+ .appShell .library .sidebar .miniRail{min-height:42px}
+}
+@media(max-width:899px){
+ .appShell .cityRail{height:48px;--pad:4px}
+ .appShell .todayHead{row-gap:6px}
+ .appShell .moreJobs{margin-right:-4px}
+ .appShell .briefLink{min-height:44px;min-width:44px}
+ .feedLine{padding-top:6px}
+}
+@media(max-width:750px){
+ .appShell .layer.tabPage .splitView .reader,.appShell .layer.tabPage .splitView .sidebar{padding:0}
+ .sheet .miniRail{min-height:48px;--pad:4px}
+ .sheet .miniRail button,.appShell .cityRail button{min-height:40px}
+ .sheet .library .mobileRow{align-items:center}
+ .appShell .library .reader{margin-top:15px}
+ .library .filterDetail .pickButton,.sheet .pickButton{min-height:46px;font-size:15px}
+ .sheet .round,.sheet .back,.sheet .ctrl{min-height:44px;min-width:44px}
+ .sheet :is(.soft,.solid,.subtle).tiny,.recFoot .soft{min-height:41px}
+ .sheet .filterDetail.expanded{animation:openFilters .39s var(--ease-out) both;transform-origin:top center}
+ .sheet .filterDetail.expanded .field{min-width:0}
+ .sheet .filterDetail.expanded .checkGroup{gap:8px 4px}
+ .pickerPanel{padding:7px;border-radius:25px}
+ .pickerPanel .pickItem{min-height:48px}
+ .pickerPanel.datePanel{padding:10px}
+ .coverRow{font-size:12px}
+ .boardLink b{font-size:15px}
+ .boardLink span{font-size:12px}
+ @keyframes openFilters{from{opacity:0;transform:translateY(-9px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+}
+@media(max-width:375px){
+ .sheet .miniRail button{font-size:12px}
+ .sheet .pickButton,.sheet .filterDetail .pickButton{padding-inline:10px;font-size:14px}
+ .sheet .card .coverage{margin-inline:-8px}
+ .coverRow{font-size:11px}
+ .coverRow>:first-child{flex:1.45}
+ .sheet .boardLink{gap:6px}
+}
+@media(hover:hover) and (pointer:fine){
+ .appShell .liquid:not(.holding) button:hover:not([aria-pressed=true]),.appShell .moreJobs:hover,.appShell .feedLine button:hover,.pickItem:hover,.pickerPanel button:hover:not([aria-current]),.boardLink:hover,.appShell .sidelist>button:hover:not([aria-pressed=true]){color:var(--selected);background:var(--hover)}
+ .appShell .glassNav:not(.away) .dockLens button:hover svg{transform:translateY(-2px) scale(1.12)}
+ .appShell .moreJobs:hover svg,.feedLine button:hover svg,.appShell .line:hover svg:last-child{transform:translateX(2px)}
+ .appShell .solid:hover:not(:disabled){box-shadow:0 5px 16px #1e4d8f25,inset 0 0 0 1px #b0cfee36;transform:translateY(-1px)}
+ .appShell :is(.soft,.subtle,.back,.round,.ctrl,.briefLink,.light):not(:disabled):hover{background-color:var(--hover);color:var(--selected);box-shadow:inset 0 0 0 .7px var(--edge),0 3px 8px #142c5008;transform:translateY(-1px)}
+ .appShell .todayJob:hover{background-color:var(--hover)}
+ .appShell button.line:hover,.appShell a.line:hover,.appShell .vacMain:hover,.appShell .rowBody:hover,.appShell .abstract:hover{opacity:1;color:var(--selected)}
+ .appShell .metrics button:hover{transform:translateY(-2px)}
+ .appShell .metrics button:hover span{color:var(--accent)}
+ .appShell .vacancy:hover{box-shadow:0 5px 19px #182e4e0b,0 0 0 .75px var(--edge)}
+ .appShell .panorama button:hover{background:radial-gradient(ellipse at center,#d9f1ff22,transparent 70%)}
+ .boardLink:hover svg{transform:translate(2px,-2px)}
+ .appShell .pickButton:hover{background-color:var(--panel-solid);border-color:var(--edge);box-shadow:0 2px 9px #14325d0a}
+ .appShell :is(.soft,.subtle,.round,.ctrl,.back,.solid,.briefLink,.moreJobs,.pickButton,.liquid button):not(:disabled):active{transform:scale(.961);transition-duration:.08s}
+}
+@media(prefers-color-scheme:dark){
+ html body .appShell .home{background:linear-gradient(180deg,#172233 0%,#111215 49%)}
+ .appShell .sheet .sheetBar{background:linear-gradient(180deg,#111215,#111215f2)}
+ .appShell .sheet :is(.card p,.card li,.abstract,.queries p,.detailTerms,.briefJob .grow span,.stageLinks,.draft,.prompt,.talkBox,.taskList span,.pathItem,.queries h4){color:#d3d5de}
+ .appShell .sheet :is(.grow small,.factRow small,.vacCo,.card .hint,.card .muted,.sidelist>button>svg,.tInfo,.line>svg,.rowBody>svg){color:var(--muted)}
+ .appShell .sheet :is(.urgent,.warning,details summary){color:#ffbb89}
+ .appShell .sheet :is(.card .queries,.talkBox,.pathItem,.draft,.prompt,.detailTerms span,.stepNumber,.busyCard,.skillBar){background:#ffffff0e}
+ .appShell .sheet .skillBar i{background:#7ec9ad}
+ .appShell .sheet .kicker span,.appShell .sheet .kicker b,.appShell .sheet .kicker{color:#aebdd5}
+ .appShell .sheet .kicker span:first-child{color:#84d8ba!important}
+ .appShell .sheet .detailAside{--accent:#80b8ff!important}
+ .appShell .sheet .starred,.appShell .sheet .marked{color:var(--accent)}
+ .appShell .sheet .checkGroup label{background:transparent}
+ .appShell .sheet .search input::placeholder,.appShell input::placeholder,.appShell textarea::placeholder{color:#9ea6b3}
+ .appShell .sidelist>button:not([aria-pressed=true]){background:transparent}
+ .appShell .sheet .soft,.appShell .sheet .round,.appShell .sheet .back,.appShell .sheet .ctrl,.appShell .briefLink{box-shadow:inset 0 0 0 .7px #ffffff16}
+ .appShell .sheet .paperWrap,.appShell .sheet .paperWrap canvas{background:#fff;color:#171719}
+ .appShell .sheet .miniRail,.appShell .cityRail{box-shadow:inset 0 0 0 .7px var(--edge)}
+ ::selection{background:#386088;color:white}
+ :root,html:root{color-scheme:dark;--paper:#111215;--page:#111215;--title:#f7f7fa;--black:#f5f6f8;--gray:#a8adb7;--muted:#a8aebc;--line:#ffffff19;--mist:#27282d;--ice:#1f2025;--accent:#65adff;--sys-blue:#64aeff;--edge:#ffffff22;--panel-solid:#222328;--hover:#3393ff28;--selected:#76b7ff;--tone:#bac5df18;--floating:#26282eed;--glass-rim:#ffffff23;--focus:#6db5ff;--lift:0 12px 32px #0004,0 2px 12px #0003}
+ html body,html .layer{background:var(--page);color:var(--title)}
+ .appShell :is(.card,.vacancy,.panel,.todayList,.recPane,.light,.sidelist>button[aria-pressed=true],.blank){background-color:var(--panel-solid);color:var(--title);border-color:var(--edge)}
+ .appShell :is(.soft,.round,.briefLink,.back,.ctrl,.search,.liquid,.prompt,.subtle:hover,.queries,.hintBox,.stageTag,.checkGroup label,.tag){background-color:var(--tone);color:var(--title);border-color:var(--edge)}
+ .appShell :is(input,textarea),.datePanel input{background-color:var(--tone);color:var(--title)}
+ .appShell .search input{background-color:transparent}
+ .appShell :is(input,textarea):focus,.appShell .search:focus-within{background-color:#32353d;border-color:#636978}
+ .appShell :is(.todayJob .jobName,.recPanel h3,.vacMain h3,.card h3,.line b,.sidelist button,.stageTag,.largeTitle,.jobCash,.grow b,.miniRail button[aria-pressed=true]){color:var(--title)}
+ .appShell :is(.metrics span,.time,.recLines p,.recLines span,.jobComp,.filterDetail .field>span,.liquid button,.sheetContent .muted,.sheetContent .hint,.todayJob .jobComp,.recCompany,.recPay span,.timeTag,.feedLine button){color:var(--muted)}
+ .appShell .solid{color:#fff;background:#086ad5}
+ .appShell .glassNav,.appShell .floatingRow,.appShell .readerBar,.appShell .briefLink{background-color:#23262cd9;border-color:var(--edge);box-shadow:inset 0 1px 0 var(--glass-rim),0 5px 16px #0003}
+ .appShell .dockLens{background:none}
+ .appShell .currentItem,.appShell .dockLens .lens>i{background-color:#3e93f429;box-shadow:none}
+ .appShell .liquid:not(.dockLens) .lens>i{background:#555965;box-shadow:inset 0 1px 0 #ffffff23,0 2px 7px #07080a29}
+ .appShell .liquid button[aria-pressed=true]{color:var(--title)}
+ .appShell .dockLens button[aria-pressed=true]{color:var(--selected)}
+ .appShell .panorama img{filter:brightness(.94) drop-shadow(0 9px 17px #6ea4ff0c)}
+ .appShell .s0,.coverRow span[data-condition="已核对"]{--tag:#65d5ab;color:#65d5ab}
+ .appShell .s1{--tag:#efd173}.appShell .s2{--tag:#ffb06c}.appShell .s3{--tag:#ff837e}
+ .coverRow span[data-condition="需打开"],.coverRow span[data-condition="仅线索"]{color:#f8be75}
+ .coverRow span[data-condition="访问失败"]{color:#ff8a89}
+ .appShell .pickButton:focus-visible{box-shadow:0 0 0 3px var(--hover)}
+}
+@media(min-width:900px) and (max-height:745px){
+ .appShell .todayWrap{padding-top:calc(16px + var(--top))}
+ .appShell .morning{margin-bottom:10px}
+ .appShell .panorama{width:min(82%,51svh)}
+ .appShell .todayHead{margin-bottom:10px}
+ .appShell .todayJob{padding-block:10px}
+ .appShell .recPanel{padding-block:17px}
+ .appShell .recLines{gap:5px;margin-block:10px}
+ .appShell .recPanel h3{margin-top:7px}
+}
+@media(min-width:900px) and (max-height:655px){
+ .appShell .panorama{width:min(80%,46svh)}
+ .appShell .morning h1{font-size:34px}
+ .appShell .metrics{margin-top:9px}
+}
+@media(prefers-reduced-motion:reduce){
+ .appShell *,.appShell *:before,.appShell *:after,.pickerPanel,.pickerPanel *{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:45ms!important;scroll-behavior:auto!important}
+ .appShell button:not(:disabled):active,.appShell button:hover svg{transform:none!important}
+}

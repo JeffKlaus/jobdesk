@@ -55,6 +55,8 @@ internal class Job(val raw: Obj) {
     val internship = raw.s("type") == "实习"
     val skills = raw.items("skills").distinct()
     val pay = raw.range("pay")
+    val mealCredit=if(raw.has("mealCredit"))raw.i("mealCredit").coerceIn(0,9999) else
+        Regex("""每月餐卡\s*([0-9]{2,4})\s*元""").find(raw.s("perks"))?.groupValues?.get(1)?.toIntOrNull()?:0
     val daily = raw.s("unit") == "天"
     val quote = if (pay.last<=0) "薪资待确认" else pay.pretty()+" 元/"+if (daily) "天" else "月"
     val days = raw.i("days")
@@ -107,7 +109,10 @@ internal class Budget(j:Job,p:Plan) {
     val days = if (j.daily) min(p.workDays,if(j.days>0) j.days*4 else p.workDays) else 1
     val income = j.pay.scale(days,j.raw.i("subsidy"))
     val rent = if(j.raw.s("room") == "免费") 0..0 else cost.range("rent")
-    val food = if(j.raw.flag("food")) 0..0 else cost.range("food")
+    private val credit=j.mealCredit
+    val food = if(j.raw.flag("food")) 0..0 else cost.range("food").let {
+        (it.first-credit).coerceAtLeast(0)..(it.last-credit).coerceAtLeast(0)
+    }
     val travel = cost.range("travel")
     val total = rent+food+travel
     val balance = income-total
@@ -248,11 +253,11 @@ internal class Desk(val raw:Obj, val guides:Obj, val now:ZonedDateTime=moment())
     val inbox = sent.filter { it.pending.isNotEmpty() }
     fun row(id:String) = rows.find { it.j.id==id }
     fun picks(city:String="全部", limit:Int=5): List<Match> {
-        val potential = live.filter { it.eligible && (city=="全部" || city==it.j.city) }
+        val potential = live.filter { it.eligible && !it.j.raw.s("checkedNote").contains("仅见企业列表") && (city=="全部" || city==it.j.city) }
         return (potential.distinctBy { it.j.company }+potential).distinctBy { it.j.id }.take(limit)
     }
     fun skills():List<Skill> {
-        val recent = live.filter { !moment(it.j.added).isBefore(now.minusDays(30)) }.distinctBy {
+        val recent = live.filter { !it.j.raw.s("checkedNote").contains("仅见企业列表") && !moment(it.j.added).isBefore(now.minusDays(30)) }.distinctBy {
             listOf(it.j.company,it.j.role,it.j.city).joinToString("|") { part -> Integration.identity(part) }
         }
         return (recent.flatMap { it.j.skills }+raw.o("learning").keys().asSequence().toList()).distinct().map { name ->

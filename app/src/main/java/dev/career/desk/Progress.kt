@@ -46,24 +46,27 @@ private fun Match.interviewed()=history.any { it.s("kind") in listOf("面试","�
 @Composable internal fun Applications(route:ViewRoute?=null){
     val d=D
     val w=W
+    val city=route?.id?.takeIf{it in cities}
+    fun filter(old:List<Match>)=if(city==null)old else old.filter{it.j.city==city}
+    val rows=filter(d.rows);val sent=filter(d.sent);val todo=filter(d.todo);val inbox=filter(d.inbox)
     val groups=listOf("待投递","等回复","沟通","面试","已结束")
     val data=listOf(
-        d.todo,d.sent.filter{it.stage=="已投递"},d.sent.filter{it.stage=="已沟通"},
-        d.sent.filter{it.stage=="面试"}, d.rows.filter { it.stage in listOf("未通过","已放弃","录用") }
+        todo,sent.filter{it.stage=="已投递"},sent.filter{it.stage=="已沟通"},
+        sent.filter{it.stage=="面试"}, rows.filter { it.stage in listOf("未通过","已放弃","录用") }
     )
     var ix by rememberSaveable {mutableIntStateOf(when(route?.filter) {
         "等待回复"->1;"面试邀请"->3;else->data.indexOfFirst { it.isNotEmpty() }.coerceAtLeast(0)
     })}
     var picking by rememberSaveable {mutableStateOf(false)}
     val batches=d.raw.objects("batches")
-    val ready=d.todo.filter { it.contactReady }
+    val ready=todo.filter { it.contactReady }
     val selected=ready.filter { it.j.id in w.selection }
     var stats by rememberSaveable{mutableStateOf(false)}
-    Page("投递进度",tools={ CircleAction(R.drawable.ic_chartnoaxescolumn,"投递分析",tint=if(stats)C.blue else C.ink){stats=!stats} }) {
-        if(d.inbox.isNotEmpty()){
+    Page(if(city==null)"投递进度" else city+"投递",tools={ CircleAction(R.drawable.ic_chartnoaxescolumn,"投递分析",tint=if(stats)C.blue else C.ink){stats=!stats} }) {
+        if(inbox.isNotEmpty()){
             Column(Modifier.fillMaxWidth().panel) {
-                d.inbox.take(4).forEachIndexed { i,a ->
-                    NavRow(a.pending.first().s("kind")+" · "+a.j.company,a.pending.first().s("text"),R.drawable.ic_mail,last=i==minOf(d.inbox.lastIndex,3)){w.goto("timeline",a.j.id)}
+                inbox.take(4).forEachIndexed { i,a ->
+                    NavRow(a.pending.first().s("kind")+" · "+a.j.company,a.pending.first().s("text"),R.drawable.ic_mail,last=i==minOf(inbox.lastIndex,3)){w.goto("timeline",a.j.id)}
                 }
             }
             V(14)
@@ -72,10 +75,10 @@ private fun Match.interviewed()=history.any { it.s("kind") in listOf("面试","�
             Panel {
                 fun fraction(count:Int,n:Int)=if(n==0)"—" else "$count/$n（"+(100.0*count/n).roundToInt()+"%）"
                 T("按实际投递统计",17,C.ink,Semi);V(9)
-                PairRow("投递总数",d.sent.size.toString())
-                PairRow("人工回复率",fraction(d.sent.count {it.answered()},d.sent.size))
-                PairRow("面试率",fraction(d.sent.count {it.interviewed()},d.sent.size))
-                d.sent.groupBy { it.r.s("version").ifBlank {"未标注版本"} }.forEach { (version,items)->
+                PairRow("投递总数",sent.size.toString())
+                PairRow("人工回复率",fraction(sent.count {it.answered()},sent.size))
+                PairRow("面试率",fraction(sent.count {it.interviewed()},sent.size))
+                sent.groupBy { it.r.s("version").ifBlank {"未标注版本"} }.forEach { (version,items)->
                     V(8);DividerLine(0);V(10)
                     T(version,15,C.ink,Med)
                     Info("投递 ${items.size} 次，人工回复 ${items.count {it.answered()}} 次，面试 ${items.count{it.interviewed()}} 次。")
@@ -111,12 +114,17 @@ private fun Match.interviewed()=history.any { it.s("kind") in listOf("面试","�
                 w.selection=selected.map {it.j.id}.toSet()
                 w.goto("review")
             }
-        } else if(data[ix].isEmpty()){
+        } else {
+            val reduce=LocalLightMotion.current
+            AnimatedContent(ix,transitionSpec={flowMotion(targetState,initialState,reduce)},label="stages"){current->
+              if(data[current].isEmpty()){
             val blank=listOf("还没有待投的岗位","还没有等待回复的岗位","还没有正在沟通的岗位","还没有面试安排","还没有结束的申请")
-            Empty(blank[ix],when(ix){0->"加入投递后，可在这里逐份核对简历。";1->"完成实际投递并登记后，跟进记录会显示在这里。";3->"收到面试邀请后，可将时间加入手机日历。";else->""},
-                if(ix==0)"挑选岗位" else ""){w.tab(1)}
-        } else Jobs(data[ix],stage=true){w.goto("timeline",it.j.id)}
-        if(ix==0&&d.todo.isNotEmpty() && !picking){
+            Empty(blank[current],when(current){0->"加入投递后，可在这里逐份核对简历。";1->"完成实际投递并登记后，跟进记录会显示在这里。";3->"收到面试邀请后，可将时间加入手机日历。";else->""},
+                if(current==0)"挑选岗位" else ""){w.goto("library",id=city.orEmpty())}
+        } else Jobs(data[current],stage=true){w.goto("timeline",it.j.id)}
+            }
+        }
+        if(ix==0&&todo.isNotEmpty() && !picking){
             V(12)
             Info("招聘平台内需由你亲自发送。已在 App 或网页提交后，点开岗位登记为已投。",Modifier.padding(horizontal=4.dp))
         }

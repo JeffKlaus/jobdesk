@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
 import java.net.URL
@@ -27,7 +28,7 @@ internal object JobSearch {
     private val indexes=cities.flatMap{ c-> groups.flatten().map{query(c,it)} }.toSet()+listOf(campus,qf,"$qf?page=3")
     private val publicPost=Regex("""https://www\.shixiseng\.com/intern/inn_[a-z0-9]{10,20}(?:\?pcm=pc_SearchList)?""")
     private val labPage=Regex("""https://obiosh\.com/RD_Technology/\d{1,5}""")
-    internal fun allowed(url:String)=url in indexes || publicPost.matches(url) || labPage.matches(url)
+    internal fun allowed(url:String)=url in indexes || publicPost.matches(url) || labPage.matches(url) || Markets.allowed(url)
     private val anchor=Regex("""<a\b[^>]{0,520}?\shref=["'](https://www\.shixiseng\.com/intern/inn_[a-z0-9]{10,20}(?:\?pcm=pc_SearchList)?)["']""",RegexOption.IGNORE_CASE)
     private val shanghai=Regex("""<a\b[^>]{0,210}?\shref=["'](/RD_Technology/\d{1,5})["']""",RegexOption.IGNORE_CASE)
     internal fun links(html:String)=anchor.findAll(html).map{it.groupValues[1]}.filter(::allowed).distinct().take(16).toList()
@@ -56,12 +57,13 @@ internal object JobSearch {
     private val relevant=Regex("医药|药物|制药|药业|临床|生物|细胞|分子|药学|医疗|动物|实验室|微生物|检测技术|食品|试剂|医学|实验员|生命科学|药厂|化学|科研|药品|医院|质检|诊断")
     private val directions=listOf(
         "动物实验|实验动物|药效|临床前|药理|毒理|动物技术" to "动物实验",
-        "QC\\b|QA\\b|质量管理|质量控制|质量体系|质量检测|质量检验|质量保证|食品检测|药品检验|微生物检测|理化检验|检测技术" to "质量检测",
+        "QC|QA|质量管理|质量控制|质量体系|质量检测|质量检验|质量实习|微生物检验|质量保证|食品检测|药品检验|微生物检测|理化检验|检测技术" to "质量检测",
         "仪器|设备验证|技术支持|实验室管理|应用工程师" to "技术支持",
         "生物|细胞|实验室|试剂|实验员|免疫|分子|微生物|实验助理|实验技术|药物研发|药学|工艺研发" to "生物实验",
         "医药运营|临床试验|临床研究|文档|数据整理|科研服务|科研助理|学术|项目运营|项目助理|注册专员|医学资料|数据管理|研发助理" to "项目运营"
     ).map{Regex(it.first,RegexOption.IGNORE_CASE) to it.second}
-    private fun item(company:String,role:String,city:String,desc:String,intern:Boolean,url:String,time:Long):Obj? {
+    internal fun item(company:String,role:String,city:String,desc:String,intern:Boolean,url:String,time:Long):Obj? {
+        if(Regex("学术推广|生产普工|流水线|[五六]险一金.*质[量检]|压铸|电子厂|汽车零配件").containsMatchIn(role))return null
         if(company.length !in 1..72 || role.length !in 1..82 || skip.containsMatchIn(role))return null
         if(!relevant.containsMatchIn("$role $company $desc") || city !in cities || !allowed(url))return null
         if(Regex("设备工程师|工艺员").containsMatchIn(role)&&!Regex("应届|专业不限|可实习|生物类").containsMatchIn(desc))return null
@@ -78,7 +80,7 @@ internal object JobSearch {
         val blocks=mutableListOf<String>()
         if(Regex("须已毕业|仅限往届|限已毕业|离校.{0,7}未就业").containsMatchIn(desc))blocks.add("限毕业生")
         if(Regex("必须.{0,12}资格证|持有.{0,12}执业证|须有.{1,12}资格证").containsMatchIn(desc))blocks.add("明确要求证书，请核对证书条件")
-        return j.put("id","post-"+id()).put("source",if(publicPost.matches(url))"招聘平台" else "企业官网").put("via",original)
+        return j.put("id","post-"+id()).put("state","在列").put("source",if(publicPost.matches(url))"招聘平台" else "企业官网").put("via",original)
             .put("first",time).put("checked",time).put("health","已核对").put("checkedNote","依据公开详情提取，工作地点和到岗安排请与招聘方确认。")
             .put("summary",direction+"方向的"+j.s("type")+"岗位。"+detail)
             .put("major",major).put("requires",listOf(degree,requirement).joinToString(" · ")+years+"。")
@@ -140,7 +142,7 @@ internal object JobSearch {
         }
     }
     private fun canonical(u:String)=u.removeSuffix("?pcm=pc_SearchList").substringBefore('#')
-    private fun readPage(link:String):String {
+    internal fun readPage(link:String):String {
         require(allowed(link))
         val conn=URL(link).openConnection() as HttpsURLConnection
         conn.instanceFollowRedirects=false
@@ -150,7 +152,8 @@ internal object JobSearch {
         conn.setRequestProperty("Accept-Encoding","identity")
         try {
             check(conn.responseCode==200 && conn.contentType?.contains("text/html",ignoreCase=true)==true)
-            require(conn.contentLengthLong<1_600_001L)
+            val cap=if("www.zhaopin.com/" in link)3_400_000 else 1_600_000
+            require(conn.contentLengthLong<=cap)
             val stream=ByteArrayOutputStream()
             val deadline=System.nanoTime()+7_000_000_000L
             conn.inputStream.use { input->
@@ -158,20 +161,50 @@ internal object JobSearch {
                 while(true){
                     val n=input.read(buffer)
                     if(n<0)break
-                    check(n+stream.size()<=1_600_000 && System.nanoTime()<deadline)
+                    check(n+stream.size()<=cap && System.nanoTime()<deadline)
                     stream.write(buffer,0,n)
                 }
             }
-            return stream.toString("UTF-8")
+            val header=conn.contentType.orEmpty()+" "+String(stream.toByteArray(),0,minOf(2500,stream.size()),Charsets.ISO_8859_1)
+            return stream.toString(if(Regex("""(?:charset|encoding)\s*=\s*["']?(gbk|gb2312|gb18030)""",RegexOption.IGNORE_CASE).containsMatchIn(header))"GB18030" else "UTF-8")
         }finally{conn.disconnect()}
     }
 
+    // Only apply untouched job records. Retain stars, skipped items, drafts, new jobs and profile edits.
+    internal fun mergeChanges(before:Desk,latest:Desk,result:Obj):Obj {
+        val next=latest.raw.cloneJson()
+        val run=result.objects("runs").first().cloneJson()
+        if(next.objects("runs").any { it.s("rid")==run.s("rid") })return next
+        val base=before.jobs.associateBy{it.id}
+        val rows=next.objects("jobs").toMutableList()
+        var added=0
+        for(item in result.objects("jobs")){
+            val job=Job(item)
+            val prev=base[job.id]
+            if(prev==null){
+                if(rows.size<2500 && rows.none { Integration.sameListing(Job(it),job)||Markets.board(job.url)>=0&&Markets.cleanLink(it.s("url"))==job.url }){
+                    next.arr("jobs").put(item);rows.add(item);added++
+                }
+            }else if(item.optLong("checked")!=prev.checked){
+                val i=rows.indexOfFirst{it.s("id")==job.id}
+                if(i>=0&&rows[i].toString()==prev.raw.toString())next.arr("jobs").put(i,item)
+            }
+        }
+        run.put("added",added)
+        next.put("runs",JSONArray((listOf(run)+next.objects("runs")).take(180)))
+        return next.put("rev",next.i("rev")+1)
+    }
+
     private data class Page(val link:String,val name:String,val city:String="")
-    internal suspend fun refresh(d:Desk,slot:Int,reader:(String)->String=::readPage):Obj=coroutineScope {
+    internal suspend fun refresh(d:Desk,slot:Int,reader:(String)->String=::readPage)=collect(d,slot,false,reader)
+    internal suspend fun onOpen(d:Desk,reader:(String)->String=::readPage)=collect(d,periodOf(System.currentTimeMillis(),d.plan.citiesEnabled).slot,true,reader)
+    private suspend fun collect(d:Desk,slot:Int,opening:Boolean,reader:(String)->String):Obj=coroutineScope {
         require(slot in groups.indices)
         val now=System.currentTimeMillis()
-        val tag="public-$slot-"+(now/600000)
-        if(d.raw.objects("runs").any{it.s("rid")==tag})return@coroutineScope d.raw
+        val win=periodOf(now,d.plan.citiesEnabled)
+        val tag=if(opening)win.key else "public-$slot-"+(now/600000)+"-"+win.mask
+        if(d.raw.objects("runs").any{it.s("rid")==tag||!opening&&it.s("rid").startsWith("public-$slot-")&&
+                it.optLong("time")>now-600000&&it.items("cities").toSet()==d.plan.citiesEnabled.toSet()})return@coroutineScope d.raw
         val start=System.nanoTime()
         val scopeCities=cities.filter { it in d.plan.citiesEnabled }
         val words=groups[slot]
@@ -179,39 +212,99 @@ internal object JobSearch {
         val errors=mutableListOf<String>()
         val found=mutableListOf<Obj>()
         val total=AtomicInteger(0)
+        var ok=0
+        val channels=mutableListOf<Obj>()
+        fun report(platform:String,c:String):Obj=channels.firstOrNull {it.s("city")==c&&it.s("name")==platform}
+            ?:obj("name" to platform,"city" to c,"found" to 0,"added" to 0,"updated" to 0,"status" to "未命中").also {channels+=it}
+        fun status(row:Obj,state:String){
+            if(row.s("status")!="已核对")row.put("status",state)
+        }
         val max=Semaphore(3)
         suspend fun fetch(targets:List<Page>):List<Pair<Page,String>> =coroutineScope{
             targets.map {p->async(Dispatchers.IO){
                 max.withPermit {
-                    if((System.nanoTime()-start)/1000000>33000L)return@withPermit p to ""
+                    if((System.nanoTime()-start)/1000000>33000L||total.get()>=43)return@withPermit p to ""
                     total.incrementAndGet()
                     val html=try { reader(p.link) } catch(e:CancellationException){throw e}catch(e:Exception){""}
-                    p to if(html.isBlank()||serverBlocks.containsMatchIn(plain(html).take(220)))"" else html
+                    p to if(html.isBlank()||serverBlocks.containsMatchIn(plain(html.take(3500)).take(220)))"" else html
                 }
             }}.awaitAll()
         }
         val lists=words.flatMap {term->scopeCities.map { c->Page(query(c,term),"$c · $term",c) }}.toMutableList()
         if("赣州" in scopeCities){lists.add(Page(qf,"赣州 · 青峰医药"));lists.add(Page("$qf?page=3","赣州 · 青峰实习"))}
         if("上海" in scopeCities)lists.add(Page(campus,"上海 · 和元校园招聘"))
+        // Stop after a challenge. A protected result is neither an empty city nor a reason to open a browser.
+        val boss=Markets.names.last()
+        for(c in scopeCities)for(k in Markets.names.indices){
+            val name=Markets.names[k]
+            report(name,c)
+            if(k==0) Markets.index(c,slot).takeIf {it.isNotEmpty()}?.let { lists.add(Page(it,name,c)) }
+            if(name!=boss||c==scopeCities.first())lists.add(Page(Markets.catalog(k,c,slot),name,c))
+        }
         val byCity=scopeCities.associateWith{mutableSetOf<String>()}
         val detail=mutableListOf<Page>()
+        val related=mutableMapOf<Pair<String,String>,Page>()
+        fun marketplace(src:Page,html:String){
+            val k=Markets.names.indexOf(src.name)
+            val row=report(src.name,src.city)
+            if(html.isBlank()){ status(row,"访问失败");return }
+            val prefix=plain(html.take(65000)).take(300)
+            val postings=Markets.list(html,k,src.city)
+            val main=if(Markets.board(src.link)>=0)Markets.parse(html,src.link,src.city,now) else null
+            if(Markets.gate(prefix)||main==null&&postings.isEmpty()&&"jobs.51job.com/" !in html){
+                status(row,"需打开");return
+            }
+            ok++
+            row.put("found",row.i("found")+postings.size+(if(main==null)0 else 1))
+            if(main!=null){found.add(main);status(row,"已核对")}
+            if(k==1){
+                val org=Regex("【([^【】]{2,70})招聘，求职】").find(prefix)?.groupValues?.get(1)
+                if(org==null){status(row,"需打开");return}
+                if(postings.isNotEmpty())status(row,"仅线索")
+                for(l in postings.filterNot {jobs.containsKey(it.link)}.take(2))Markets.lead(l.title,org,src.city,l.link,now)?.let{found+=it}
+                return
+            }
+            val key=src.name to src.city
+            if(related.containsKey(key))return
+            val fresh=postings.filterNot {jobs.containsKey(it.link)}
+            val choice=fresh.firstOrNull()?:postings.takeIf{it.isNotEmpty()}?.let{it[((now/43200000L)%it.size).toInt()]}
+            if(choice!=null)related[key]=Page(choice.link,src.name,src.city)
+        }
         for((src,html) in fetch(lists)){
+            if(src.name in Markets.names){marketplace(src,html);continue}
             if(html.isEmpty()){errors.add(src.name+" · 未能访问或超时");continue}
             when(src.link){
                 campus->{
                     val links=shanghai.findAll(html).map {obio+it.groupValues[1]}.distinct().take(2).toList()
                     if(links.isEmpty())errors.add(src.name+" · 未能识别岗位链接")
+                    if(links.isNotEmpty())ok++
                     for(link in links)detail.add(Page(link,"上海 · 和元生物","上海"))
                 }
                 qf,"$qf?page=3"->{
                     if("class=\"f_item\"" !in html)errors.add(src.name+" · 未识别到招聘列表")
-                    else found+=readQingFeng(html,src.link,now)
+                    else {ok++;found+=readQingFeng(html,src.link,now)}
                 }
                 else->{
                     if("实习僧" !in html || src.city !in html)errors.add(src.name+" · 搜索页需复核")
-                    else byCity.getValue(src.city).addAll(links(html))
+                    else {ok++;byCity.getValue(src.city).addAll(links(html))}
                 }
             }
+        }
+        val initialBoss=scopeCities.firstOrNull()?.let{report(boss,it)}
+        if(initialBoss?.s("status") in listOf("需打开","访问失败")){
+            for(c in scopeCities.drop(1))report(boss,c).put("status","需打开").put("info","平台要求验证，已停止继续请求。")
+        }else for((src,html) in fetch(scopeCities.drop(1).map{Page(Markets.catalog(2,it,slot),boss,it)}))marketplace(src,html)
+        for((src,html) in fetch(related.values.distinctBy{it.link})){
+            val row=report(src.name,src.city)
+            val entry=Markets.parse(html,src.link,src.city,now)
+            if(entry!=null){status(row,"已核对");found+=entry}
+            else if(html.isEmpty())status(row,"访问失败")
+            else if(Markets.gate(plain(html.take(4000))))status(row,"需打开")
+        }
+        for(c in scopeCities){
+            val row=report("实习僧",c)
+            row.put("found",byCity.getValue(c).size)
+            if(errors.any{it.startsWith(c+" · ")&&words.any { word->it.contains(word)}})row.put("status","访问失败")
         }
         for(rank in 0..1)for(c in scopeCities){
             val link=byCity.getValue(c).sortedWith(compareBy<String>{jobs.containsKey(canonical(it))}.thenBy {it}).getOrNull(rank)?:continue
@@ -228,6 +321,7 @@ internal object JobSearch {
                 if(old!=null || ("职位描述" !in html && "岗位要求" !in html))errors.add(src.name+" · 无法核对详情")
                 continue
             }
+            if(publicPost.matches(src.link))status(report("实习僧",src.city),"已核对")
             if(old==null)found.add(entry)
             else if(old.s("city")==src.city && old.s("state")!="下线"){
                 val previous=Job(old)
@@ -238,26 +332,47 @@ internal object JobSearch {
                 val differs=current.daily && (previous.days!=current.days||previous.months!=current.months||previous.pay!=current.pay)
                 old.put("checked",now).put("health",if(differs)"需复查" else "已核对")
                     .put("checkedNote",if(differs)"薪资或出勤信息有变化，请查看原文。" else "已查看公开详情。")
+                if(publicPost.matches(src.link))report("实习僧",src.city).apply{put("updated",i("updated")+1)}
                 if(differs)errors.add(previous.company+" · 薪资或出勤需复查")
                 checked++
             }
         }
         var count=0
+        val observed=mutableSetOf<String>()
         for(row in found){
             val j=Job(row)
             if(j.city !in scopeCities)continue
+            val channel=channels.firstOrNull{it.s("city")==j.city&&it.s("name")==j.source}
+            if(Markets.board(j.url)>=0){
+                if(!observed.add(j.url))continue
+                val prior=existing.firstOrNull{canonical(it.s("url"))==j.url}
+                if(prior!=null){
+                    if(prior.s("city")!=j.city||prior.s("contact").isNotBlank()||row.s("state")=="待核实")continue
+                    val previous=Job(prior)
+                    val different=previous.days*j.days>0&&previous.days!=j.days||previous.pay.last>0&&j.pay.last>0&&(previous.pay!=j.pay||previous.daily!=j.daily)
+                    if(j.closed)prior.put("state","下线")
+                    if(!different&&prior.s("state")=="待核实"&&"企业列表" in prior.s("checkedNote")){
+                        row.keys().forEach{field->if(field !in listOf("id","first","otherUrls"))prior.put(field,row.get(field))}
+                    }
+                    prior.put("checked",now).put("health",if(different)"需复查" else "已核对")
+                        .put("checkedNote",if(different)"薪资或出勤信息有变化，请查看原文。" else row.s("checkedNote"))
+                    checked++;channel?.apply {put("updated",i("updated")+1)}
+                    continue
+                }
+            }
             val duplicate=existing.any{old->
                 val prior=Job(old)
                 Integration.sameListing(prior,j)||
                     canonical(prior.url)==canonical(j.url) && (publicPost.matches(j.url)||labPage.matches(j.url)||
                     (prior.company==j.company&&prior.internship&&j.role=="实习生"))
             }
-            if(!duplicate){data.arr("jobs").put(row);existing.add(row);count++}
+            if(!duplicate&&existing.size<2500){data.arr("jobs").put(row);existing.add(row);count++;channel?.apply{put("added",i("added")+1)}}
         }
-        val report=obj("time" to now,"source" to "公开招聘快查","kind" to "手动","rid" to tag,
-            "urls" to total.get(),"updated" to checked,"added" to count,"errors" to errors,"cities" to scopeCities,
-            "note" to "关键词 "+words.joinToString("、")+"。按城市查实习僧公开页面，补查和元和青峰官网。仅保留有明确城市和招聘详情的相关岗位。")
-        data.put("runs",JSONArray(listOf(report)+data.objects("runs"))).put("rev",data.i("rev")+1)
+        val run=obj("time" to now,"source" to if(opening)"打开时更新" else "公开招聘快查",
+            "kind" to if(opening)win.kind else "手动","rid" to tag,"channels" to channels,"ok" to ok,
+            "urls" to total.get(),"updated" to checked,"added" to count,"errors" to errors.distinct().take(29),"cities" to scopeCities,
+            "note" to "检索 "+words.joinToString("、")+"。核对智联、实习僧、前程无忧、BOSS 和可访问的企业页面。仅有列表的岗位需核实。")
+        data.put("runs",JSONArray((listOf(run)+data.objects("runs")).take(180))).put("rev",data.i("rev")+1)
         validateSnapshot(data)
     }
 }
@@ -266,29 +381,52 @@ internal object JobSearch {
     val w=W
     val d=D
     var slot by rememberSaveable {mutableIntStateOf(0)}
+    val context=LocalContext.current
+    var area by rememberSaveable {mutableIntStateOf(cities.indexOf(d.plan.citiesEnabled.first()).coerceAtLeast(0))}
+    var term by rememberSaveable {mutableStateOf("")}
     var result by rememberSaveable{mutableStateOf("")}
-    val latest=d.raw.objects("runs").firstOrNull {it.s("rid")==result}
+    val latest=d.raw.objects("runs").firstOrNull {if(result.isEmpty())it.has("channels") else it.s("rid")==result}
     Panel{
         T("一键找岗",19,C.ink,Bold)
         V(13)
         Segments(listOf("实验","生物","检测","运营"),slot,Modifier.fillMaxWidth()){slot=it;result=""}
         V(12)
-        Info("按"+JobSearch.groups[slot].joinToString("、")+"检索目标城市的实习僧公开详情，补看和元和青峰官网。相同查询 10 分钟内复用。")
+        Info("查找"+JobSearch.groups[slot].joinToString("、")+"岗位，检查四个平台和企业官网。相同条件 10 分钟内复用，遇到验证自动停止。")
         V(12)
         Action(if(w.searching)"正在核对招聘页…" else "查找新岗位",Modifier.fillMaxWidth(),
-            icon=R.drawable.ic_search,enabled=!w.busy&&(!w.cloud||w.paired)){
-            w.discover(slot){tag->result=tag}
+            icon=R.drawable.ic_search,enabled=!w.busy&&!w.searching&&(!w.cloud||w.paired)){
+            w.discover(slot,{tag->result=tag})
         }
         if(!w.cloud){V(8);Info("本机查询仅发送城市和关键词，结果保存在此设备。")}
         else if(!w.paired)Link("重新连接私人空间",true){w.startLogin(w.site)}
         if(latest!=null){
             V(12)
-            T("新增 "+latest.i("added")+" 个，复核 "+latest.i("updated")+" 个。",15,C.ink,Med)
-            Info(stamp(latest.optLong("time"))+" · "+latest.items("errors").size+" 项需复查")
+            T(runLine(latest),15,C.ink,Med)
+            Info(stamp(latest.optLong("time"))+" · "+latest.i("urls")+" 个来源")
             Row(horizontalArrangement=Arrangement.spacedBy(24.dp)){
                 Link("查看记录",true){w.goto("source")}
                 Link("打开岗位库",true){w.tab(1)}
             }
         }
+    }
+    V(19)
+    Header("打开招聘平台")
+    Panel {
+        Segments(cities,area){area=it}
+        V(10)
+        Field("关键词",term,{term=it},hint=Markets.terms[slot],limit=35)
+        V(6)
+        Info("会打开你选择的原站。登录后可分享职位到「求职」，也可以复制招聘内容。")
+    }
+    V(10)
+    Column(Modifier.fillMaxWidth().panel){
+        Markets.names.forEachIndexed { ix,name->
+            val report=latest?.objects("channels")?.find{it.s("city")==cities[area]&&it.s("name")==name}
+            NavRow(name,cities[area]+" · "+(report?.s("status")?:"未检索"),icon=R.drawable.ic_externallink,
+                value=if(report!=null&&report.i("added")>0)"新增 "+report.i("added") else "打开"){
+                w.link(context,Markets.search(ix,cities[area],term.ifBlank{Markets.terms[slot]}))
+            }
+        }
+        NavRow("粘贴职位","读取详情或识别文字",icon=R.drawable.ic_plus,last=true){w.goto("add")}
     }
 }

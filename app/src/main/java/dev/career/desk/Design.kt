@@ -8,6 +8,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,8 +98,21 @@ internal val Bold=FontWeight.Bold
 @Composable internal fun Modifier.press(enabled:Boolean=true,amount:Float=.974f,desc:String?=null,role:Role?=Role.Button,click:()->Unit):Modifier {
     val interactions=remember { MutableInteractionSource() }
     val down by interactions.collectIsPressedAsState()
-    val scale=animateFloatAsState(if(down && !LocalLightMotion.current)amount else 1f,if(down)tween(78) else spring(.72f,560f),label="press")
+    val hovered by interactions.collectIsHoveredAsState()
+    val focused by interactions.collectIsFocusedAsState()
+    val light=LocalLightMotion.current
+    val tone=C.blue
+    val emphasis=animateFloatAsState(if(!enabled)0f else if(down).13f else if(focused||hovered).075f else 0f,tween(if(light)55 else 128),label="highlight")
+    val scale=animateFloatAsState(if(down && !light)amount else 1f,if(down)tween(78) else spring(.72f,560f),label="press")
     return this.graphicsLayer { scaleX=scale.value;scaleY=scale.value }
+        .drawWithContent {
+            drawContent()
+            if(emphasis.value>.001f){
+                val corner=androidx.compose.ui.geometry.CornerRadius(minOf(size.height/2f,20.dp.toPx()))
+                drawRoundRect(tone.copy(alpha=emphasis.value),cornerRadius=corner)
+                if(focused)drawRoundRect(tone.copy(.64f),cornerRadius=corner,style=androidx.compose.ui.graphics.drawscope.Stroke(1.7.dp.toPx()))
+            }
+        }
         .then(if(desc==null)Modifier else Modifier.semantics { contentDescription=desc })
         .clickable(enabled=enabled,role=role,interactionSource=interactions,indication=null,onClick=click)
 }
@@ -139,7 +154,7 @@ internal val Bold=FontWeight.Bold
     }
 }
 @Composable internal fun Link(text:String,arrow:Boolean=false,color:Color=C.blue,action:()->Unit){
-    Row(Modifier.heightIn(min=38.dp).press(click=action),verticalAlignment=Alignment.CenterVertically) {
+    Row(Modifier.heightIn(min=44.dp).press(click=action),verticalAlignment=Alignment.CenterVertically) {
         T(text,14,color,Med,lines=1);if(arrow){H(1);Glyph(R.drawable.ic_chevronright,color,15)}
     }
 }
@@ -223,14 +238,28 @@ internal val Bold=FontWeight.Bold
 }
 @Composable internal fun Choice(items:List<String>,value:String,onPick:(String)->Unit) {
     var expanded by remember { mutableStateOf(false) }
+    val light=LocalLightMotion.current
+    val fill by animateColorAsState(if(expanded)C.blue.copy(.102f) else C.faint,tween(if(light)75 else 190),label="choice tint")
+    val angle by animateFloatAsState(if(expanded&&!light)180f else 0f,spring(.85f,520f),label="turn")
     Box{
-        Row(Modifier.heightIn(min=41.dp).press { expanded=true }.background(C.faint,pill).padding(horizontal=15.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-            T(value,14,C.ink,Med);H(5);Glyph(R.drawable.ic_chevronsupdown,C.gray,15)
+        Row(Modifier.heightIn(min=46.dp).press { expanded=true }.background(fill,pill)
+            .padding(horizontal=13.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+            T(value,14,if(expanded)C.blue else C.ink,Med,lines=1);H(6)
+            Glyph(R.drawable.ic_chevronsupdown,if(expanded)C.blue else C.gray,15,modifier=Modifier.graphicsLayer{rotationZ=angle})
         }
-        DropdownMenu(expanded,{expanded=false},shape=RoundedCornerShape(20.dp),containerColor=C.card,shadowElevation=9.dp){
-            items.forEach { item -> DropdownMenuItem(
-                text={T(item,15,if(item==value)C.blue else C.ink,Med)},
-                onClick={expanded=false;onPick(item)},trailingIcon={if(item==value) Glyph(R.drawable.ic_check,C.blue,17)}) }
+        DropdownMenu(expanded,{expanded=false},modifier=Modifier.widthIn(min=180.dp,max=290.dp).heightIn(max=390.dp),
+            shape=RoundedCornerShape(23.dp),containerColor=C.card.copy(.985f),shadowElevation=13.dp,
+            border=BorderStroke(.8.dp,if(C.dark)Color.White.copy(.14f) else Color.White.copy(.95f))){
+            items.forEach { item ->
+                val selected=item==value
+                Row(modifier=Modifier.padding(horizontal=7.dp,vertical=1.dp).fillMaxWidth().heightIn(min=46.dp)
+                    .background(if(selected)C.blue.copy(.1f) else Color.Transparent,RoundedCornerShape(15.dp))
+                    .press(role=Role.RadioButton){expanded=false;onPick(item)}.semantics { this.selected=selected }
+                    .padding(horizontal=13.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
+                    T(item,15,if(selected)C.blue else C.ink,if(selected)Semi else Med,Modifier.weight(1f))
+                    if(selected){H(12);Glyph(R.drawable.ic_check,C.blue,17)}
+                }
+            }
         }
     }
 }

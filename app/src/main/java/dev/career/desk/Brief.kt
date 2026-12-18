@@ -50,6 +50,8 @@ internal fun Desk.alerts(evening:Boolean):List<Notice> {
         V(13)
         Info((if(evening)"只列值得关注的新增岗位与紧急事项。" else "优先看五个岗位，再处理来信和跟进。")+
             if(latest==null)"暂无核验记录。" else "最近更新 "+stamp(latest.optLong("time"))+"。",Modifier.padding(horizontal=4.dp))
+        V(10)
+        Link(if(w.searching)"正在更新…" else w.searchNote.ifBlank{runLine(runs.firstOrNull{it.has("channels")})},true){w.goto("source")}
         if(notes.isNotEmpty()){
             V(18);Header("需要处理",notes.size.toString()+" 项")
             Column(Modifier.panel){
@@ -66,11 +68,11 @@ internal fun Desk.alerts(evening:Boolean):List<Notice> {
         if(jobs.isEmpty()&&notes.isEmpty())Empty(if(evening)"今晚暂无紧急事项" else "暂时没有新的待办","可以随时回到岗位库查看完整记录。","打开岗位库"){w.goto("library")}
         V(22)
         Column(Modifier.panel){
-            NavRow("更新四城岗位","一键查找或请 ChatGPT 深入检索",R.drawable.ic_sparkles){w.goto("assistant","",if(evening)"evening" else "morning")}
+            NavRow("更新四城岗位","找到新岗位，查看受限平台",R.drawable.ic_sparkles){w.goto("assistant","",if(evening)"evening" else "morning")}
             NavRow("查看核验记录",icon=R.drawable.ic_clock3,last=true){w.goto("source")}
         }
         V(10)
-        Info("按北京时间展示。未连接定时更新时，简报只依据已收录资料生成。",Modifier.padding(horizontal=4.dp))
+        Info(if(w.autoLoad)"北京时间 08:00 和 20:00 后首次打开时更新。" else "已暂停打开时更新，可手动查找。",Modifier.padding(horizontal=4.dp))
     }
 }
 
@@ -121,6 +123,21 @@ internal fun Desk.alerts(evening:Boolean):List<Notice> {
                 V(7)
                 T("新增 "+r.i("added")+"   更新 "+r.i("updated")+"   来源 "+r.i("urls"),14,C.ink)
                 if(r.s("note").isNotEmpty()){V(7);Info(r.s("note"))}
+                val channels=r.objects("channels")
+                if(channels.isNotEmpty()){
+                    var expanded by rememberSaveable(r.s("rid")){mutableStateOf(r===runs.firstOrNull())}
+                    Link(if(expanded)"收起各平台" else "展开各平台",true){expanded=!expanded}
+                    if(expanded)channels.groupBy{it.s("name")}.forEach{(name,rows)->
+                        V(7);T(name,15,C.ink,Med)
+                        rows.sortedBy{cities.indexOf(it.s("city"))}.forEach{row->
+                            val state=row.s("status")
+                            val count=row.i("added")
+                            PairRow(row.s("city"),state+(if(count>0)" · 新增 "+count else ""),
+                                if(state in listOf("需打开","访问失败","仅线索"))C.caution else C.gray)
+                        }
+                    }
+                    if(expanded)Link("打开平台或补录",true){w.goto("assistant")}
+                }
                 failures.forEach { reason->V(6);T(reason,13,C.caution) }
             }
             V(12)

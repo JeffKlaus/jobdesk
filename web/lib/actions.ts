@@ -5,7 +5,9 @@ import {evaluate,lessons,lesson,closed} from './logic';
 import {normalizeJob,mergeJob,letters,sameJob} from './letters';
 import {createBatch,cancelBatch,applyReply} from './mailbox';
 import {verifySources} from './source';
-import {discover} from './discovery';
+import {discover,parseOpening} from './discovery';
+import {publicHtml} from './source';
+import {safeDetail,boardOf} from './market';
 function stage(d:Desk,j:Job,r:RecordInfo,a:any){
  const next=z.enum(steps).parse(a.stage);
  check(!r.batch,'请先处理或撤销待确认批次。');
@@ -31,8 +33,9 @@ export async function change(e:Env,d:Desk,a:any){
   d.profile=p;return
  }
  case 'import': {
-  const j=normalizeJob({...a.job,id:'my-'+rnd(),source:'个人录入',via:'自己收集',health:'需复查',state:'待核实',contact:'',subject:'',filename:'',otherUrls:[]});
-  const match=d.jobs.find(k=>sameJob(k,j));if(match)return {duplicate:true,id:match.id};
+  const detail=safeDetail(String(a.job?.url||'')),board=boardOf(detail);
+  const j=normalizeJob({...a.job,...(board?{url:detail}:{}),id:'my-'+rnd(),source:board?'招聘平台':'个人录入',via:board||'自己收集',health:'需复查',state:'待核实',contact:'',subject:'',filename:'',otherUrls:[]});
+  const match=d.jobs.find(k=>sameJob(k,j)||!!detail&&safeDetail(k.url)===detail);if(match)return {duplicate:true,id:match.id};
   d.jobs.push(j);
   d.runs.unshift({rid:rnd(),time:now,source:'个人录入',kind:'手动',urls:1,added:1,updated:0,errors:[],cities:[j.city],note:'个人添加的岗位，安排投递前请先核验来源。'});
   return {duplicate:false,id:j.id}
@@ -57,7 +60,12 @@ export async function change(e:Env,d:Desk,a:any){
  case 'batch':return await createBatch(e,d,a.list);
  case 'cancel':return cancelBatch(d,a.code);
  case 'check':return await verifySources(d,a.ids);
- case 'discover':return await discover(d,a.slot);
+ case 'discover':return await discover(d,a.slot,publicHtml,a.opening===true);
+ case 'readDetail':{
+    const link=safeDetail(str(1800).parse(a.url));check(link,'请粘贴三大平台的完整职位链接。');
+    const j=parseOpening(await publicHtml(link,9500),link);check(j,'无法读取完整详情，请打开原站并粘贴职位内容。');
+    return j
+ }
  case 'reply':return applyReply(d,a,false);
  case 'queue':{
   const list=[...new Set(z.array(id).min(1).max(40).parse(a.ids))];

@@ -51,7 +51,21 @@ internal class Workspace @JvmOverloads constructor(app:Application,initial:Desk?
         viewModelScope.launch {
             runCatching { withContext(Dispatchers.IO) {
                 guides=Obj(context.assetText("guides.json"))
-                val data=locker.load(cache) ?: context.newDesk()
+                val slot=cache
+                val data=locker.load(slot) ?: context.newDesk()
+                if(slot=="local"&&!data.flag("editionTwo") && defaultSite.isNotEmpty()){
+                    val bundled=runCatching{Obj(context.assetText("listings.json"))}.getOrNull()
+                    if(bundled!=null){
+                        val changes=bundled.items("upgradeIds").toSet()
+                        val local=validateSnapshot(data).objects("jobs").map(::Job).toMutableList()
+                        for(j in bundled.objects("jobs").map(::Job)){
+                            if(j.id !in changes||local.size>=2500||local.any{Integration.sameListing(it,j)||Markets.cleanLink(it.url).let{u->u.isNotEmpty()&&u==j.url}})continue
+                            local.add(j);data.arr("jobs").put(j.raw)
+                        }
+                        data.put("editionTwo",true)
+                        locker.save(slot,validateSnapshot(data))
+                    }
+                }
                 Desk(validateSnapshot(data),guides)
             } }.onSuccess { desk=it }.onFailure { readyError="无法读取本机资料。原始数据仍保留，可以重试读取。" }
         }
@@ -180,18 +194,69 @@ internal class Workspace @JvmOverloads constructor(app:Application,initial:Desk?
     }
     var searching by mutableStateOf(false)
         private set
-    fun discover(slot:Int,onResult:(String)->Unit)=work {
-        val d=desk?:return@work
-        searching=true
-        try {
-            if(cloud)execute(obj("op" to "discover","slot" to slot))
-            else {
-                val data=withContext(Dispatchers.Default){JobSearch.refresh(d,slot)}
-                if(data!==d.raw)adopt(data)
-            }
-            val recent=desk?.raw?.objects("runs")?.firstOrNull {it.s("rid").startsWith("public-$slot-")}
-            if(recent!=null){onResult(recent.s("rid"));tip("快查完成，新增 "+recent.i("added")+" 个岗位")}
-        }finally {searching=false}
+    var autoLoad by mutableStateOf(prefs.getBoolean("openFeed",true))
+        private set
+    var searchNote by mutableStateOf("")
+        private set
+    var incoming by mutableStateOf("")
+    var sharedText=""
+    fun presentShared(){
+        if(desk==null||login.isNotEmpty()||incoming.isEmpty())return
+        sharedText=incoming;incoming=""
+        goto("add",id=id())
+    }
+    fun changeFeed(value:Boolean){
+        autoLoad=value;prefs.edit().putBoolean("openFeed",value).apply()
+    }
+    fun openFeed(){
+        if(!autoLoad||searching||desk==null||cloud&&!paired||login.isNotEmpty())return
+        viewModelScope.launch {
+            activeWork?.join()
+            val d=desk?:return@launch
+            if(autoLoad&&!searching&&!busy&&due(d))discover(periodOf(System.currentTimeMillis(),d.plan.citiesEnabled).slot,{},true)
+        }
+    }
+    // Keep the current screen interactive. An in-flight refresh must never replace an edit, import or account switch.
+    fun discover(slot:Int,onResult:(String)->Unit,opening:Boolean=false) {
+        val original=desk?:return
+        if(searching||busy||cloud&&!paired||login.isNotBlank())return
+        val key=cache;val port=if(cloud)bridge else null;val token=pageSeed
+        val marker=if(opening)periodOf(System.currentTimeMillis(),original.plan.citiesEnabled).key else "public-$slot-"
+        searching=true;searchNote=""
+        viewModelScope.launch {
+            try{
+                val data=if(key=="remote")remote().exchange("action",original.raw.i("rev"),
+                    obj("op" to "discover","slot" to slot,"opening" to opening)).getJSONObject("data")
+                else withContext(Dispatchers.IO) { if(opening)JobSearch.onOpen(original) else JobSearch.refresh(original,slot) }
+                while(busy)activeWork?.join()?:return@launch
+                if(cache!=key||pageSeed!=token||port!==bridge||login.isNotBlank())return@launch
+                val latest=desk?:return@launch
+                if(original.plan.citiesEnabled!=latest.plan.citiesEnabled){searchNote="检索范围已变更，请重新查找";return@launch}
+                work {
+                    if(latest.raw!==original.raw&&key=="remote")fetch()
+                    else if(data!==original.raw){
+                        val next=if(latest.raw===original.raw)data else withContext(Dispatchers.Default){JobSearch.mergeChanges(original,latest,data)}
+                        adopt(next)
+                    }
+                    val recent=desk?.raw?.objects("runs")?.firstOrNull {it.s("rid").startsWith(marker)}
+                    if(recent!=null){
+                        onResult(recent.s("rid"))
+                        if(!opening)tip(runLine(recent))
+                    }
+                }
+                activeWork?.join()
+            }catch(e:TimeoutCancellationException){
+                searchNote="更新超时 · 保留上次结果"
+            }catch(e:CancellationException){throw e}
+            catch(e:Throwable){
+                if(pageSeed==token&&key==cache){
+                    searchNote=if(e is CloudError&&e.code==409)"其他设备已更新，正在同步" else "更新未完成 · 点此重试"
+                    if(e is CloudError&&e.code==409&&!busy&&port===bridge)work{fetch();searchNote=""}
+                    if(e is CloudError&&e.code in listOf(401,403)){paired=false;networkNotice="登录已到期"}
+                    if(!opening)tip(searchNote)
+                }
+            }finally{searching=false}
+        }
     }
     fun act(a:Obj,message:String="",success:()->Unit={})=work {
         execute(a)

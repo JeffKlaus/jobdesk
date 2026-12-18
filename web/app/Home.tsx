@@ -3,6 +3,8 @@ import {useRef,useMemo,useState,useLayoutEffect} from 'react';
 import {ChevronRight,Bookmark,ChevronDown,Check,Plus,CalendarDays,Search,ArrowUpRight,ArrowRight,PanelTop,BriefcaseBusiness,Send,ChartNoAxesColumn,UserRound,Sun,Newspaper,Bell} from 'lucide-react';
 import {type Ranked,picks,alerts,active} from '@/lib/logic';
 import {cities,day,clock,nums,payText} from '@/lib/types';
+import {Postcards,Flow} from "./Motion";
+import {rollup} from "@/lib/market";
 import {useDesk,Liquid,Label,Star,Blank,styleVars,type Page} from './ui';
 const tabs=['home','library','activity','skills','profile'] as const;
 const NavIcons=[CalendarDays,BriefcaseBusiness,Send,ChartNoAxesColumn,UserRound];
@@ -45,18 +47,19 @@ function Recommendation({a}:{a:Ranked}){
  </div>
 }
 export default function Home(){
- const {d,rows,nav,now,active:visible}=useDesk();
+ const {d,rows,nav,now,active:visible,discovering,feedError,autoLoad}=useDesk();
  const [filter,setFilter]=useState(0),[picked,pick]=useState('');
+ const city=cities[filter-1],recent=d.runs.find(r=>r.channels?.length);
+ const filtered=useMemo(()=>!filter?rows:rows.filter(a=>a.j.city===city),[rows,filter,city]);
  const stats=useMemo(()=>{
-  const live=rows.filter(a=>a.l<3&&!a.r.hidden);
+  const live=filtered.filter(a=>a.l<3&&!a.r.hidden&&!['未通过','已放弃'].includes(a.r.stage));
   return [
-   {key:'今日新增',n:live.filter(a=>day(a.j.first)===day(now)).length,to:()=>nav('library',{id:'新增'})},
-   {key:'建议投递',n:live.filter(a=>active(a.r)&&a.l===0).length,to:()=>nav('library',{id:'建议投递'})},
-   {key:'等待回复',n:rows.filter(a=>a.r.stage==='已投递').length,to:()=>nav('activity',{tab:'已投递'})},
-   {key:'面试邀请',n:rows.filter(a=>a.r.stage==='面试').length,to:()=>nav('activity',{tab:'沟通中'})}
+   {key:'今日新增',n:live.filter(a=>day(a.j.first)===day(now)).length,to:()=>nav('library',{id:'新增',tab:city})},
+   {key:'建议投递',n:live.filter(a=>active(a.r)&&a.l===0).length,to:()=>nav('library',{id:'建议投递',tab:city})},
+   {key:'等待回复',n:filtered.filter(a=>a.r.stage==='已投递').length,to:()=>nav('activity',{tab:'已投递',city})},
+   {key:'面试邀请',n:filtered.filter(a=>a.r.stage==='面试').length,to:()=>nav('activity',{tab:'面试',city})}
   ]
- },[rows,now,nav]);
- const filtered=useMemo(()=>!filter?rows:rows.filter(a=>a.j.city===cities[filter-1]),[rows,filter]);
+ },[filtered,city,now,nav]);
  const list=useMemo(()=>picks(filtered),[filtered]);
  const current=list.find(a=>a.j.id===picked)||list[0];
  const hour=Number(clock(now).slice(0,2)),time=hour>=18||hour<5?'晚上好':hour<11?'早上好':hour<14?'中午好':'下午好';
@@ -86,11 +89,11 @@ export default function Home(){
       <Newspaper size={19} strokeWidth={1.9}/><span>今日简报</span>{!!todo.length&&<i/>}
      </button>
      <div className="panorama">
-      <img alt="" draggable="false" src="/assets/skyline.webp" fetchPriority="high"/>
-      {cities.map((c,i)=><button key={c} aria-label={'查看'+c+'推荐'} onClick={()=>change(i+1)} title={c}/>)}
+      <Postcards selected={filter} label={city||"四城"}/>
+      {!filter&&cities.map((c,i)=><button key={c} aria-label={'查看'+c+'推荐'} onClick={()=>change(i+1)} title={c}/>)}
      </div>
      <div className="metrics">
-      {stats.map(s=><button key={s.key} onClick={s.to}><strong>{s.n}</strong><span>{s.key}</span></button>)}
+      {stats.map(s=><button key={s.key} onClick={s.to}><strong key={s.n} className="liveNumber">{s.n}</strong><span>{s.key}</span></button>)}
      </div>
     </div>
     <div className="todayHead">
@@ -98,6 +101,7 @@ export default function Home(){
      <button className="moreJobs" onClick={()=>nav('library',{tab:cities[filter-1]})}>全部岗位<ChevronRight size={15}/></button>
      <Liquid name="推荐城市" className="cityRail" value={filter} labels={['全部',...cities]} onPick={change}/>
     </div>
+    <Flow value={filter} order={filter} className="cityFlow">
     {list.length?<div className="todayGrid">
       <div className="todayList" ref={host}>
        <span className="currentItem" ref={pressed}/>
@@ -107,8 +111,12 @@ export default function Home(){
         <strong className="jobCash">{amount(a)}</strong><Label a={a}/>
        </button>})}
       </div>
-      <aside className="recPane"><Recommendation a={current}/></aside>
-    </div>:<Blank title="这里的推荐都处理完了" note="你可以看看其他城市，或到岗位库中回顾。" button={<button className="soft" onClick={()=>nav('library')}>查看岗位库</button>}/>}
+      <aside className="recPane"><Flow value={current.j.id} order={idx} className="recFlow"><Recommendation a={current}/></Flow></aside>
+    </div>:<Blank title="这里的推荐都处理完了" note="你可以看看其他城市，或到岗位库中回顾。" button={<button className="soft" onClick={()=>nav('library',{tab:city})}>查看岗位库</button>}/>}
+    </Flow>
+    <div className="feedLine" role="status"><button type="button" onClick={e=>nav(feedError||!recent?'assistant':'source',{},e.currentTarget)}>
+      <i className={discovering?'active':''}/>{discovering?'正在查找岗位':feedError||(!autoLoad?'已暂停打开时更新':recent?clock(recent.time)+' · '+rollup(recent):'查找新岗位')}<ChevronRight size={14}/>
+    </button></div>
    </div>
  </main>
 }

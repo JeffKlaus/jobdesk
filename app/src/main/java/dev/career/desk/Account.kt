@@ -292,13 +292,15 @@ private fun validatePlan(p:Obj,cloud:Boolean):String? {
         }
         V(18);Header("交互")
         Panel{
+            Option("打开时更新岗位",w.autoLoad,"每天 08:00、20:00 后第一次打开或返回时检索。按北京时间划分，关闭应用后不会唤醒。"){ w.changeFeed(it) }
+            DividerLine(0)
             Option("减弱动态效果",reduced.value,"保留淡入淡出，减少位移、回弹和折射。"){
                 reduced.value=it;prefs.edit().putBoolean("reduce",it).apply()
             }
         }
         V(18)
         Column(Modifier.panel){
-            NavRow("隐私与开源许可",icon=R.drawable.ic_shieldcheck,value="0.1.0",last=true){w.goto("licenses")}
+            NavRow("隐私与开源许可",icon=R.drawable.ic_shieldcheck,value="0.2.0",last=true){w.goto("licenses")}
         }
     }
     if(exporting) Prompt("导出私人资料","文件包含联系方式、投递记录和沟通摘要，保存后是明文。请保存在你信任的位置。","选择保存位置",dismiss={exporting=false}){

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { buildSync } from 'esbuild'
-const code=['logic','types','profile','storage','mailbox','mcp','letters'].map(k=>'export * from "./lib/'+k+'.ts"').join(';')
+const code=['logic','types','profile','storage','mailbox','mcp','letters','discovery','market','paste','source'].map(k=>'export * from "./lib/'+k+'.ts"').join(';')
 const {outputFiles}=buildSync({logLevel:"error",stdin:{contents:code,loader:'ts',resolveDir:process.cwd()},platform:'node',format:'esm',bundle:true,write:false,define:{'import.meta.env.DEV':'false','import.meta.env.VITE_DESK_ORIGIN':'""'}})
 const app=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64')).catch(e=>{throw new Error(e.message)})
 try {
@@ -24,5 +24,46 @@ try {
  assert.throws(()=>app.sameOrigin(new Request('https://example.org/desk/action',{headers:{origin:'https://elsewhere.example.org','x-folio-action':'desk'}})))
  await assert.rejects(app.createBatch({},d,[]))
  assert.equal(d.batches.length,0)
+ const local=Date.parse("2027-01-01T00:00:00Z");
+ assert.equal(app.windowOf(local-1,app.cities).kind,'晚报');
+ assert.equal(app.windowOf(local,app.cities).kind,'晨报');
+ assert.equal(app.windowOf(local+43200000,app.cities).kind,'晚报');
+ assert.notEqual(app.windowOf(local,['上海']).key,app.windowOf(local,app.cities).key);
+ const link='https://www.zhaopin.com/jobdetail/CC12345678901.htm';
+ for(const b of app.platforms)assert.equal(new Set(app.cities.map(c=>app.findLink(b,c,"实验岗位"))).size,4);
+ assert(!app.marketAllowed(link+'?token=a'));
+ assert(!app.marketAllowed(link.replace('.com/','.com.evil.net/')));
+ assert.equal(app.safeDetail('分享 '+link+'?token=a'),link);
+ const text='生物检测实习生招聘_测试生命科技公司招聘 - 智联招聘 举报 160-200元/天 上海 浦东新区 本科 实习 4个月 5天/周 立即投递 职位描述 生物科学本科在读，负责实验记录与资料核对，餐补600元/月（充值到餐卡），提供住宿。';
+ const ad=app.parseOpening(text,link,'上海');
+ assert.equal(ad.days,5);
+ assert.equal(ad.months,4);
+ assert.deepEqual(ad.pay,[160,200]);
+ assert.equal(ad.mealCredit,600);
+ const budget=app.budget(d.profile,ad);
+ assert.equal(budget.income[0],160*budget.n);
+ assert.equal(budget.costs.food[1],Math.max(0,d.profile.costs['上海'].food[1]-600));
+ assert.equal(app.parseOpening('安全验证 '+text,link),undefined);
+ assert.equal(app.parseOpening(text,link,'赣州'),undefined);
+ const shared={role:'QA 实习生',company:'演示制药有限公司',city:'深圳',url:'https://www.zhipin.com/job_detail/a987654321a.html?securityId=ignored',pay:'140-160元/天'};
+ const parsed=app.parseList('JOBDESK/2\n'+JSON.stringify([shared,shared,{...shared,url:'http://example.org'}]));
+ assert.equal(parsed.length,1);assert(!parsed[0].url.includes('?'));assert.deepEqual(parsed[0].pay,[140,160]);
+ const blank=app.initial();
+ let hits=0,protectedCalls=0;
+ const fetchPage=async (url)=>{
+   hits++;
+   if(url.includes('zhipin.com')){protectedCalls++;return '请稍候 - BOSS直聘'}
+   if(url===app.publicBoards('上海',0)[0].url)return text;
+   throw Error("Offline")
+ };
+ const run=await app.discover(blank,0,fetchPage);
+ assert.equal(protectedCalls,1);assert.equal(run.added,1);
+ assert.equal(run.channels.filter(x=>x.name==='BOSS直聘'&&x.status==='需打开').length,4);
+ assert(!app.openingDue(blank.runs,Date.now(),blank.profile.cities));
+ const before=hits;
+ assert.equal(run,await app.discover(blank,0,fetchPage));
+ assert.equal(hits,before);
+ assert.equal(blank.jobs.length,1);
+ console.log('OK. Public catalogs, share preview, city scope, duplicate windows, card credit and access challenges.');
  console.log('OK. Empty profile, pay, filters, experience levels, owner gate, origins and batch safety.')
 } catch(e) {console.error(e.name,e.message);process.exitCode=1}

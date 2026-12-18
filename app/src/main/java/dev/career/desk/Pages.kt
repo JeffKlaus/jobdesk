@@ -1,6 +1,8 @@
 package dev.career.desk
 
 import android.content.ClipData
+import android.graphics.BitmapFactory
+import kotlinx.coroutines.*
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -142,6 +144,38 @@ internal val LocalOnRoot=staticCompositionLocalOf {false}
     }
 }
 
+// Share the same lateral spring between the picture and its content, even on reversals.
+internal fun <T> AnimatedContentTransitionScope<T>.flowMotion(next:Int,previous:Int,reduced:Boolean,art:Boolean=false):ContentTransform {
+    if(reduced)return (fadeIn(tween(92)) togetherWith fadeOut(tween(76))).using(SizeTransform(clip=false){_,_->snap()})
+    val sign=if(next>=previous)1 else -1
+    val arrival=slideInHorizontally(spring(.89f,345f)){it*sign/(if(art)4 else 6)}+
+        scaleIn(spring(.9f,330f),initialScale=if(art).939f else .984f)+fadeIn(tween(219,34,easing=Ease))
+    val departure=slideOutHorizontally(tween(293,easing=LeaveEase)){-it*sign/(if(art)5 else 8)}+
+        scaleOut(tween(265,easing=LeaveEase),targetScale=if(art).91f else .97f)+fadeOut(tween(172,easing=LeaveEase))
+    return (arrival togetherWith departure).using(SizeTransform(clip=false){_,_->spring(.96f,365f)})
+}
+@Composable private fun BoxScope.Postcards(ix:Int,reduced:Boolean){
+    val resources=LocalContext.current.resources
+    val scenes=remember {listOf(R.drawable.skyline,R.drawable.city_sh,R.drawable.city_gz,R.drawable.city_can,R.drawable.city_sz)}
+    val art=remember {mutableStateMapOf<Int,ImageBitmap>()}
+    LaunchedEffect(resources) {
+        // Decoding on the UI thread at the exact moment of a drag causes a visible hitch.
+        for(i in (listOf(ix)+scenes.indices).distinct()){
+            art[i]=withContext(Dispatchers.IO){
+                val bitmap=BitmapFactory.decodeResource(resources,scenes[i])
+                bitmap.prepareToDraw();bitmap.asImageBitmap()
+            }
+        }
+    }
+    val current=if(ix in art.keys)ix else if(0 in art.keys)0 else -1
+    AnimatedContent(current,transitionSpec={flowMotion(targetState,initialState,reduced,true)},
+        modifier=Modifier.matchParentSize(),contentAlignment=Alignment.Center,label="postcards"){pos->
+        val img=art[pos]
+        if(img!=null)Image(img,if(pos==0)"四城合景" else cities[pos-1]+"城市景观",Modifier.fillMaxSize(),
+            contentScale=ContentScale.Fit,filterQuality=FilterQuality.Medium)
+        else Spacer(Modifier.fillMaxSize())
+    }
+}
 @Composable internal fun Today(){
     val w=W
     val d=D
@@ -155,18 +189,19 @@ internal val LocalOnRoot=staticCompositionLocalOf {false}
     val first=d.plan.name.ifBlank{""}
     val title=if(first.isBlank())greeting else "$greeting，$first"
     val headingDate=now.format(DateTimeFormatter.ofPattern("M月d日  EEEE",Locale.CHINA))
-    val active=d.live
+    val chosen=cityLabels[ix].takeIf {ix>0}.orEmpty()
+    val active=d.live.filter{chosen.isEmpty()||it.j.city==chosen}
+    val sent=d.sent.filter{chosen.isEmpty()||it.j.city==chosen}
     val stats=listOf(active.count{it.fresh}, active.count{it.eligible&&it.advice==Advice.APPLY},
-        d.sent.count{it.stage=="已投递"},d.sent.count{it.stage=="面试"})
-    val needsProfile=d.plan.facts.isEmpty() && active.any {it.awaitingProfile}
+        sent.count{it.stage=="已投递"},sent.count{it.stage=="面试"})
+    val needsProfile=d.plan.facts.isEmpty() && d.live.any {it.awaitingProfile}
     val canSignIn=!w.cloud && w.defaultSite.isNotEmpty()
     val names=listOf("今日新增",if(needsProfile) (if(canSignIn)"登录匹配" else "完善经历") else "建议投递","等待回复","面试邀请")
     val top=TopSafe
     val density=LocalDensity.current
     val hdr=with(density){136.dp.toPx()}
     val still=LocalLightMotion.current
-    val imageOffset=animateFloatAsState(if(still)0f else listOf(0f,.039f,.014f,-.012f,-.037f)[ix],
-        spring(.83f,320f,.0004f),label="city offset")
+
     val refresh=rememberLayerBackdrop()
     val alert=d.inbox.isNotEmpty()||active.any {it.urgent&&it.eligible}
     val compact by remember { derivedStateOf {state.value>hdr*1.63f} }
@@ -198,7 +233,7 @@ internal val LocalOnRoot=staticCompositionLocalOf {false}
                     .aspectRatio(2.33f).graphicsLayer {
                         val scroll=if(still)0f else (state.value/hdr).coerceIn(0f,1f)
                         translationY=scroll*12.dp.toPx()
-                        translationX=size.width*imageOffset.value
+                        translationX=0f
                         scaleX=1.035f-.046f*scroll;scaleY=scaleX
                         alpha=(if(palette.dark).91f else 1f)-.3f*scroll
                     }) {
@@ -215,9 +250,8 @@ internal val LocalOnRoot=staticCompositionLocalOf {false}
                             restore()
                         }
                     }
-                    Image(ImageBitmap.imageResource(R.drawable.skyline),null,Modifier.matchParentSize(),
-                        contentScale=ContentScale.Fit,filterQuality=FilterQuality.High)
-                    Row(Modifier.fillMaxSize()) {
+                    Postcards(ix,still)
+                    if(ix==0)Row(Modifier.fillMaxSize()) {
                         listOf(.32f,.17f,.19f,.32f).forEachIndexed { index,f ->
                             Box(Modifier.weight(f).fillMaxHeight().press(amount=1f,desc="查看"+cities[index]+"推荐"){ix=index+1})
                         }
@@ -229,34 +263,42 @@ internal val LocalOnRoot=staticCompositionLocalOf {false}
                         Column(Modifier.weight(1f).press(amount=.93f){
                             if(i==1 && needsProfile) {
                                 if(canSignIn)w.startLogin(w.defaultSite) else w.goto("profile","经历")
-                            } else if(i<2)w.goto("library",filter=name) else w.goto("applications",filter=name)
+                            } else if(i<2)w.goto("library",id=chosen,filter=name) else w.goto("applications",id=chosen,filter=name)
                         }.padding(vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                             val missing=needsProfile&&i==1
-                            T(if(missing)"—" else stats[i].toString(),28,if(missing)C.gray else C.ink,Semi,space=-.9f)
+                            AnimatedContent(if(missing)"—" else stats[i].toString(),transitionSpec={
+                                (fadeIn(tween(175))+slideInVertically(spring(.94f,480f)){if(still)0 else it/3}) togetherWith
+                                    (fadeOut(tween(120))+slideOutVertically(tween(189,easing=Ease)){if(still)0 else -it/3})
+                            },label="count"){num->T(num,28,if(missing)C.gray else C.ink,Semi,space=-.9f)}
                             V(4);T(name,13,if(missing)C.blue else C.gray,lines=1)
                         }
                     }
                 }
                 V(19)
-                Header("优先推荐"){Link("全部岗位",true){if(ix==0)w.tab(1) else w.goto("library",filter=cities[ix-1])}}
+                Header("优先推荐"){Link("全部岗位",true){w.goto("library",id=chosen)}}
                 V(8)
                 Segments(cityLabels,ix){ix=it}
                 V(15)
-                AnimatedContent(ix,transitionSpec={
-                    (fadeIn(tween(180))+slideInVertically(tween(256,easing=Ease)){if(still)0 else with(density){14.dp.roundToPx()}}) togetherWith fadeOut(tween(95)) using SizeTransform(clip=false,sizeAnimationSpec={_,_->spring(.97f,525f)})
-                },label="city list"){ index ->
+                AnimatedContent(ix,transitionSpec={flowMotion(targetState,initialState,still)},label="city list"){ index ->
                     val list=d.picks(cityLabels[index])
                     when {
                         list.isNotEmpty() -> Jobs(list)
                         d.jobs.isEmpty()->Empty("从第一份岗位开始","连接自己的私人空间，或录入正在关注的岗位。","添加岗位"){w.goto("add")}
-                        else -> Empty("这里的推荐已处理完","可以切换城市，或者回顾已经收藏的岗位。","查看收藏"){w.goto("library",filter="已收藏")}
+                        else -> Empty("这里的推荐已处理完","可以切换城市，或者回顾已经收藏的岗位。","查看收藏"){w.goto("library",id=chosen,filter="已收藏")}
                     }
                 }
                 if(d.jobs.isEmpty())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center){Link("连接私人空间"){w.goto("settings")}}
                 V(10)
                 Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),horizontalArrangement=Arrangement.Center) {
                     val latest=d.raw.objects("runs").firstOrNull()
-                    if(latest!=null)Link("最近核验  "+stamp(latest.optLong("time")),true,C.gray){w.goto("source")}
+                    Link(when {
+                        w.searching->"正在核对新岗位…"
+                        w.searchNote.isNotEmpty()->w.searchNote
+                        latest!=null->runLine(latest)
+                        else->"查找新岗位"
+                    },true,if(w.searching)C.blue else C.gray){
+                        w.goto(if(latest==null||w.searchNote.isNotEmpty())"assistant" else "source")
+                    }
                 }
             }
         }

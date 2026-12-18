@@ -1,6 +1,7 @@
 package dev.career.desk
 
 import android.content.Intent
+import kotlinx.coroutines.*
 import android.net.Uri
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -42,7 +43,7 @@ import kotlin.math.*
     val d=D
     val labels= listOf("全部")+cities
     val statusChoices=listOf("可考虑","今日新增","建议投递","建议补技能","需要核实","已收藏","不感兴趣","已失效","所有记录")
-    var ix by rememberSaveable {mutableIntStateOf(labels.indexOf(route?.filter).coerceAtLeast(0))}
+    var ix by rememberSaveable {mutableIntStateOf(labels.indexOf(route?.id?.takeIf{it in cities}?:route?.filter).coerceAtLeast(0))}
     var keyword by rememberSaveable {mutableStateOf("")}
     var status by rememberSaveable {mutableStateOf(route?.filter?.takeIf {it in statusChoices}?:"可考虑")}
     var direction by rememberSaveable {mutableStateOf("全部方向")}
@@ -70,7 +71,7 @@ import kotlin.math.*
                 "可考虑"->!a.hidden && a.advice!=Advice.SKIP && a.stage !in listOf("已放弃","未通过")
                 else->a.eligible && a.advice.text==status
             } && (type=="实习和正式" || type==j.raw.s("type")) &&
-            (direction=="全部方向"||direction==j.track) && (channel=="所有来源"||channel==j.raw.s("source")) &&
+            (direction=="全部方向"||direction==j.track) && (channel=="所有来源"||channel==j.raw.s("source")||channel==j.source) &&
             (!urgent || a.urgent) && (!dorm || j.raw.s("room") in listOf("免费","提供")) &&
             (!budget || a.finance.known && a.finance.balance.first>=0) && (!mail || a.contactReady)
     }.let { list -> when(order){
@@ -105,7 +106,7 @@ import kotlin.math.*
                     V(6)
                     Row{Choice(listOf("实习和正式","实习","正式"),type){type=it};H(9);Choice(listOf("全部方向")+tracks,direction){direction=it}}
                     V(9)
-                    Choice(listOf("所有来源")+d.jobs.map {it.raw.s("source")}.distinct(),channel){channel=it}
+                    Choice((listOf("所有来源")+Markets.names+"实习僧"+d.jobs.map {it.raw.s("source")}).distinct(),channel){channel=it}
                     V(5)
                     Option("提供住宿",dorm){dorm=it}
                     Option("结余下限不为负",budget){budget=it}
@@ -127,19 +128,27 @@ import kotlin.math.*
             }
         }
         V(6)
-        if(results.isEmpty()) Empty("没有符合条件的岗位","试试换个城市或放宽筛选条件。","查找新岗位"){w.goto("assistant")}
-        else {
-            Column(Modifier.fillMaxWidth().panel) {
-                results.take(limit).forEachIndexed { pos,a-> key(a.j.id){
-                    JobLine(a,last=pos+1==min(limit,results.size),check=if(multi) a.j.id in selection else null){
-                        if(!multi)w.goto("detail",a.j.id)
-                        else if(!a.eligible)w.tip("该岗位已处理或不适合投递")
-                        else if(a.j.id in selection)selection=selection-a.j.id
-                        else if(selection.size<40)selection=selection+a.j.id
+        val reduce=LocalLightMotion.current
+        val view=listOf(status,direction,type,channel,order,urgent,dorm,budget,mail)
+        AnimatedContent(Triple(ix,view,results),contentKey={it.first to it.second},
+            transitionSpec={flowMotion(targetState.first,initialState.first,reduce)},label="results"){shown->
+            val matches=shown.third
+            Column {
+                if(matches.isEmpty()) Empty("没有符合条件的岗位","试试换个城市或放宽筛选条件。","查找新岗位"){w.goto("assistant")}
+                else {
+                    Column(Modifier.fillMaxWidth().panel) {
+                        matches.take(limit).forEachIndexed { pos,a-> key(a.j.id){
+                            JobLine(a,last=pos+1==min(limit,matches.size),check=if(multi) a.j.id in selection else null){
+                                if(!multi)w.goto("detail",a.j.id)
+                                else if(!a.eligible)w.tip("该岗位已处理或不适合投递")
+                                else if(a.j.id in selection)selection=selection-a.j.id
+                                else if(selection.size<40)selection=selection+a.j.id
+                            }
+                        }}
                     }
-                }}
+                    if(matches.size>limit){V(15);Action("显示更多",Modifier.fillMaxWidth(),primary=false){limit+=35}}
+                }
             }
-            if(results.size>limit){V(15);Action("显示更多",Modifier.fillMaxWidth(),primary=false){limit+=35}}
         }
         V(16)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center){Link("查看来源与核验记录",true,C.gray){w.goto("source")}}
@@ -220,7 +229,7 @@ import kotlin.math.*
             PairRow("通勤",money.travel.pretty()+" 元")
             V(6);DividerLine(0);V(7)
             PairRow("住宿",when(v.s("room")){"提供"->"提供，费用待确认";"免费"->"免费";"自理"->"自理";else->"待确认"})
-            PairRow("餐食",if(v.flag("food"))"已计入包餐" else "补贴待确认")
+            PairRow("餐食",when{v.flag("food")->"已计入包餐";j.mealCredit>0->"餐卡每月 "+j.mealCredit+" 元，仅抵餐费";else->"补贴待确认"})
             PairRow("交通",if(v.flag("shuttle"))"有班车，路线待确认" else "补贴待确认")
             if(v.i("subsidy")>0)PairRow("固定补贴",v.i("subsidy").toString()+" 元/月")
             if(v.s("perks").isNotBlank())Info(v.s("perks"))
@@ -268,9 +277,14 @@ import kotlin.math.*
 
 @Composable internal fun NewJob() {
     val w=W
+    val scope=rememberCoroutineScope()
+    val shared=rememberSaveable{ w.sharedText.also{ w.sharedText="" } }
+    var pasted by rememberSaveable{mutableStateOf(shared)}
+    var reading by remember { mutableStateOf(false) }
+    var recognition by rememberSaveable{ mutableStateOf("") }
     var employer by rememberSaveable{mutableStateOf("")}
     var role by rememberSaveable{mutableStateOf("")}
-    var url by rememberSaveable{mutableStateOf("")}
+    var url by rememberSaveable{mutableStateOf(Markets.cleanLink(shared))}
     var city by rememberSaveable{mutableIntStateOf(0)}
     var kind by rememberSaveable{mutableIntStateOf(0)}
     var direction by rememberSaveable{mutableStateOf(tracks.first())}
@@ -283,24 +297,69 @@ import kotlin.math.*
     var requirements by rememberSaveable{mutableStateOf("")}
     var end by rememberSaveable{mutableStateOf("")}
     val enabled=employer.isNotBlank()&&role.isNotBlank()&&hostSafe(url.trim())&&summary.isNotBlank()&&requirements.isNotBlank()
+    fun fill(item:Obj) {
+        val j=Job(item)
+        if(j.company.isNotBlank())employer=j.company.take(72)
+        if(j.role.isNotBlank())role=j.role.take(82)
+        if(j.url.isNotBlank())url=j.url
+        if(j.city in cities)city=cities.indexOf(j.city)
+        if(j.track in tracks)direction=j.track
+        kind=if(j.internship)0 else 1;unit=if(j.daily)0 else 1
+        low=j.pay.first.takeIf{it>0}?.toString().orEmpty()
+        high=j.pay.last.takeIf{it>0}?.toString().orEmpty()
+        days=j.days.takeIf{it>0}?.toString().orEmpty()
+        months=j.months.takeIf{it>0}?.toString().orEmpty()
+        summary=item.s("summary");requirements=item.s("requires")
+        end=item.s("deadline")
+    }
+    fun identify(){
+        val source=pasted
+        val link=Markets.cleanLink(url).ifBlank{Markets.cleanLink(source)}
+        val local=Markets.preview(source)
+        if(link.isEmpty()&&source.isBlank()){w.tip("请粘贴职位说明或完整的招聘链接");return}
+        reading=true
+        scope.launch{
+            try {
+                val result=if(link.isEmpty())null else withContext(Dispatchers.IO){
+                    runCatching{Markets.parse(JobSearch.readPage(link),link)}.getOrNull()
+                }
+                if(result!=null&&Job(result).closed){recognition="这个职位已下线，建议跳过。";return@launch}
+                if(result==null&&source.isNotBlank()||result!=null)fill(result?:local)
+                if(link.isNotEmpty())url=link
+                recognition=when{
+                    result!=null->"已读到公开详情，请核对下方信息后保存。"
+                    local.s("summary").isNotEmpty()->"已从文字提取线索，请核对城市、薪资和空缺字段。"
+                    else->"原站需要登录或未提供完整信息。请复制职位描述，再从文字识别。"
+                }
+            } finally {reading=false}
+        }
+    }
     fun save(){
         val minimum=low.toIntOrNull()?:0
         val maximum=high.toIntOrNull()?:minimum
         if(maximum<minimum || minimum<0 || maximum>100000){w.tip("请检查薪资区间");return}
         if(end.isNotBlank() && dateOf(end)==null){w.tip("截止日期请写成 2027-01-08");return}
-        val job=obj("company" to employer.singleLine(72),"role" to role.singleLine(82),"url" to url.trim(),
+        val job=obj("company" to employer.singleLine(72),"role" to role.singleLine(82),"url" to Markets.cleanLink(url).ifBlank{url.trim()},
             "city" to cities[city],"type" to if(kind==0)"实习" else "正式","track" to direction,
             "unit" to if(unit==0)"天" else "月","pay" to listOf(minimum,maximum),
             "days" to (days.toIntOrNull()?:0).coerceIn(0,7),"months" to (months.toIntOrNull()?:0).coerceIn(0,36),
             "deadline" to end.trim(),"summary" to summary.singleLine(500),"requires" to requirements.singleLine(500))
-        if(w.desk?.jobs?.any { Integration.sameListing(it,Job(localJob(job))) }==true){w.tip("这个岗位已在岗位库中");return}
+        if(w.desk?.jobs?.any { Integration.sameListing(it,Job(localJob(job))) || Markets.board(job.s("url"))>=0&&Markets.cleanLink(it.url)==job.s("url") }==true){w.tip("这个岗位已在岗位库中");return}
         w.act(obj("op" to "import","job" to job),"已添加，招聘状态待核实"){w.pop()}
     }
-    Page("添加岗位",foot={Action("保存到岗位库",Modifier.fillMaxWidth(),enabled=enabled&&!w.busy){save()}}) {
+    Page("添加岗位",foot={Action("保存到岗位库",Modifier.fillMaxWidth(),enabled=enabled&&!w.busy&&!reading){save()}}) {
+        Panel {
+            Field("公开招聘链接",url,{url=it;recognition=""},hint="智联、前程无忧或 BOSS 职位网址",keyboard=KeyboardType.Uri,limit=1400)
+            Field("职位分享",pasted,{pasted=it;recognition="";Markets.cleanLink(it).takeIf{it.isNotEmpty()}?.let{link->url=link}},hint="粘贴招聘 App 里的岗位说明",multi=true,limit=8000)
+            V(10)
+            Action(if(reading)"正在识别…" else "识别并填入下方",Modifier.fillMaxWidth(),primary=false,enabled=!reading&&(url.isNotBlank()||pasted.isNotBlank())){ identify() }
+            V(8)
+            Info(recognition.ifBlank{"只检查公开职位页。遇到验证时用粘贴的文字识别，保存前可以修改。"})
+        }
+        V(14)
         Panel{
             Field("公司",employer,{employer=it},limit=72)
             Field("岗位",role,{role=it},limit=82)
-            Field("公开招聘链接",url,{url=it},hint="https://",keyboard=KeyboardType.Uri,limit=1400)
             V(10);Segments(cities,city){city=it}
             V(10);Segments(listOf("实习","正式"),kind){kind=it;unit=it}
             V(12);Choice(tracks,direction){direction=it}

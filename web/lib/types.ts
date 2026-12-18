@@ -27,7 +27,7 @@ export const jobSchema=z.object({
   checked:z.number().default(0), first:z.number().default(0), state:z.enum(['在列','下线','待核实','过期']).default('待核实'),
   schedule:str(180).default(''),days:z.number().int().min(0).max(7).default(0),months:z.number().int().min(0).max(36).default(0), flexible:z.boolean().default(false),
   pay:range.default([0,0]),unit:z.enum(['天','月']).default('月'),perks:str(200).default(''),room:z.enum(['未知','提供','免费','自理']).default('未知'),
-  food:z.boolean().default(false),shuttle:z.boolean().default(false),subsidy:amount.default(0),transfer:z.enum(['有机会','未说明','不承诺']).default('未说明'),
+  food:z.boolean().default(false),shuttle:z.boolean().default(false),subsidy:amount.default(0),mealCredit:amount.optional(),transfer:z.enum(['有机会','未说明','不承诺']).default('未说明'),
   degree:z.enum(['不限','大专','本科','硕士','博士','待核实']).default('待核实'), years:z.number().min(0).max(30).default(0),cet:z.boolean().default(false), major:z.enum(['匹配','相近','待确认','不符合']).default('待确认'),
   summary:simple(500), requires:simple(500), skills:z.array(simple(30).refine(v=>!Object.hasOwn(Object.prototype,v))).max(18).default([]),priority:str(230).default(''), questions:z.array(simple(170)).max(8).default([]),
   barriers:z.array(simple(120)).max(6).default([]),flags:z.array(z.enum(exclude)).default([]),contact:email.default(''),subject:str(150).refine(v=>!/[\r\n]/.test(v)).default(''),filename:str(100).default(''),
@@ -56,7 +56,7 @@ export function blank():RecordInfo{return {stage:'待处理',star:false,hidden:f
 export type Learn={done:number[];proof:string;passed:boolean;updated:number}
 export type Mail={id:string;company:string;role:string;to:string;subject:string;body:string;filename:string;pdf:string;sha:string;fileSize:number;variant:string;jobHash:string;status:'待确认'|'发送中'|'已发送'|'失败'|'待核实'|'已取消';messageId?:string;thread?:string;receipt?:string;lock?:string}
 export type Batch={code:string;created:number;list:Mail[];hash:string;until:number}
-export type Run = {time:number;source:string;kind:'首轮'|'晨报'|'晚报'|'手动'|'核验'|'补充';added:number;updated:number;errors:string[];urls:number;note:string;rid:string;cities:string[]};
+export type Run = {channels?:import('./market').ChannelResult[];ok?:number;time:number;source:string;kind:'首轮'|'晨报'|'晚报'|'手动'|'核验'|'补充';added:number;updated:number;errors:string[];urls:number;note:string;rid:string;cities:string[]};
 export type Desk={rev:number;profile:Profile;jobs:Job[];records:Record<string,RecordInfo>;learning:Record<string,Learn>;batches:Batch[];runs:Run[];requests:{time:number;id:string;prompt:string;state:string;kind:string;answer?:string}[];created:number}
 export const empty=()=>({rev:0,jobs:[],records:{},learning:{},batches:[],runs:[],requests:[],created:0} as unknown as Desk);
 export function money(n:number){return Math.round(n).toLocaleString('zh-CN')}

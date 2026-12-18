@@ -3,6 +3,10 @@ import {useState,useMemo,useRef,useEffect} from 'react';
 import {Search,Plus,X,ChevronRight,Calendar,Bookmark,Check,Filter,SlidersHorizontal,FileSearch,Inbox,SquareCheck,CheckCircle2,Circle,MapPin,Clock3,BookOpenText} from 'lucide-react';
 import {type Job,type RecordInfo,type City,type Profile,day,dt,clock,payText,cities,steps,tracks,channels,area,direction,labels,stateView,costKeys,nums,when} from '@/lib/types';
 import {type Ranked,active,alerts,closed,picks,lessons} from '@/lib/logic';
+import {Flow} from './Motion';
+import {DatePick} from './Picker';
+import {parseList,parseShared} from '@/lib/paste';
+import {platforms,safeDetail,boardOf} from '@/lib/market';
 import {parseSignals} from '@/lib/letters';
 import {useDesk,Shell,JobRow,Liquid,Blank,Card,Line,Label,Field,Star,Select,Source,Help,type Route,Copy,timeTag,short,swatch,styleVars,moneySpan,CheckBox,Spin} from './ui';
 
@@ -11,20 +15,21 @@ const defaults={state:'可考虑',track:'全部方向',trackGroup:'各类岗位'
 export function Library({route}:{route:Route}){
  const {rows,d,nav,act,notice,chosen,choose,busy,now}=useDesk();
  const [city,set]=useState(Math.max(0,cityOptions.indexOf(route.tab||'')));
- const [query,search]=useState(''),[filters,update]=useState({...defaults,...(route.id==='建议投递'?{label:route.id}:route.id==='新增'?{sort:'最近收录'}:route.id?{state:route.id}:{})}),[adjust,adjusting]=useState(false),[multi,select]=useState(false);
+ const [query,search]=useState(''),[filters,update]=useState({...defaults,...(route.id==='建议投递'?{label:route.id}:route.id==='新增'?{sort:'最近收录',state:'今日新增'}:route.id?{state:route.id}:{})}),[adjust,adjusting]=useState(false),[multi,select]=useState(false);
  const [selected,pick]=useState<string[]>([]),pane=useRef<HTMLDivElement>(null);
  function setFilter(prop:string,v:any){update(f=>({...f,[prop]:v}))}
  const filterBy=(k:keyof typeof defaults,opts:readonly string[],name:string)=><Field name={name}><Select label={name} value={String(filters[k])} onChange={s=>setFilter(k,s)} options={opts}/></Field>;
  const q=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
  const results=rows.filter(a=>{
   const {j,r}=a;
-  if(route.id==='新增'&&day(j.first)!==day(now))return false;
+  if(filters.state==='今日新增'&&(day(j.first)!==day(now)||a.l===3||r.hidden||['已放弃','未通过'].includes(r.stage)))return false;
+  if(route.id==='建议投递'&&filters.label==='建议投递'&&!active(r))return false;
   if(city&&j.city!==cities[city-1])return false;
   if(q.some(x=>![j.company,j.role,j.city,j.district,j.via,j.track,j.summary,j.requires,j.perks,j.schedule,...j.skills].join(' ').toLowerCase().includes(x)))return false;
   let f=filters;
   if(f.state==='可考虑'&&(a.l===3||r.hidden||['未通过','已放弃'].includes(r.stage)))return false;
   if(f.state==='已过期'&&!a.expired||f.state==='已收藏'&&!r.star||f.state==='不感兴趣'&&!r.hidden)return false;
-  if(f.track!=='全部方向'&&j.track!==f.track||f.trackGroup!=='各类岗位'&&direction(j)!==f.trackGroup||f.type!=='不限类型'&&j.type!==f.type||f.label!=='全部建议'&&a.label!==f.label||f.source!=='全部来源'&&j.source!==f.source)return false;
+  if(f.track!=='全部方向'&&j.track!==f.track||f.trackGroup!=='各类岗位'&&direction(j)!==f.trackGroup||f.type!=='不限类型'&&j.type!==f.type||f.label!=='全部建议'&&a.label!==f.label||f.source!=='全部来源'&&j.source!==f.source&&j.via!==f.source&&boardOf(j.url)!==f.source)return false;
   if(f.dorm&&!['免费','提供'].includes(j.room)||f.mail&&!j.contact||f.budget&&(!a.b.has||a.b.balance[0]<0)||f.live&&(!a.urgent||a.l===3))return false;
   return true
  });
@@ -45,9 +50,9 @@ export function Library({route}:{route:Route}){
     </div>
     <div className={'filterDetail'+(adjust?' expanded':'')}>
      <div className="formGrid">
-      {filterBy('state',stateView,'记录范围')}{filterBy('sort',['综合推荐','最近收录','最早截止','月入下限','结余下限'],'排序')}
+      {filterBy('state',[...stateView,"今日新增"],'记录范围')}{filterBy('sort',['综合推荐','最近收录','最早截止','月入下限','结余下限'],'排序')}
       {filterBy('type',['不限类型','实习','正式'],'类型')}{filterBy('trackGroup',['各类岗位',...area],'范围')}
-      {filterBy('track',['全部方向',...tracks],'方向')}{filterBy('source',['全部来源',...channels],'来源')}
+      {filterBy('track',['全部方向',...tracks],'方向')}{filterBy('source',['全部来源',...platforms,'实习僧',...channels],'来源')}
       <div className="full">{filterBy('label',['全部建议',...labels],'投递建议')}</div>
      </div>
      <div className="checkGroup">{([['dorm','提供住宿'],['mail','提供邮箱'],['budget','保守预算能覆盖'],['live','48 小时内截止']] as const).map(([k,v])=><CheckBox key={k} value={filters[k]} onChange={n=>setFilter(k,n)}>{v}</CheckBox>)}</div>
@@ -63,6 +68,7 @@ export function Library({route}:{route:Route}){
      {multi?<button className="soft tiny" disabled={!available.length} onClick={()=>pick(available.every(a=>selected.includes(a.j.id))?[]:available.slice(0,40).map(a=>a.j.id))}>全选可加入项</button>:
      <button className="soft tiny" onClick={e=>nav('assistant',{},e.currentTarget)}>检索新岗位</button>}
     </div>
+    <Flow value={city+JSON.stringify(filters)} order={city} className="resultFlow">
     {!results.length?<Blank title="没有符合当前条件的岗位" note="已下线和明确不符的职位保留在“全部状态”里。" button={<button className="soft" onClick={fallback}>显示全部记录</button>}/>:
      <div className="results">{results.map(a=>{
       const {j,r}=a;
@@ -82,12 +88,13 @@ export function Library({route}:{route:Route}){
        <button className="abstract" onClick={e=>nav('detail',{id:j.id},e.currentTarget)}>
         {a.no[0]||a.why[0]||j.summary}</button>
        <div className="controlRow vacFoot">
-        <span>{[j.days?j.days+' 天/周':'',j.months?j.months+' 个月':'',j.deadline?dt(j.deadline)+'截止':j.source].filter(Boolean).join('  ·  ')}</span>
+        <span>{[j.days?j.days+' 天/周':'',j.months?j.months+' 个月':'',j.deadline?dt(j.deadline)+'截止':j.via||j.source].filter(Boolean).join('  ·  ')}</span>
         {r.hidden?<button className="subtle tiny" onClick={()=>act({op:'hide',id:j.id,value:false},'已恢复').catch(()=>{})}>恢复</button>:r.stage!=='待处理'?<span className="stageTag">{r.stage}</span>
         :multi?null:a.l===3?<span>已排除</span>:<button className="soft tiny" disabled={busy} onClick={()=>act({op:'queue',ids:[j.id]},'已加入投递').catch(()=>{})}><Plus size={14}/>加入投递</button>}
        </div>
       </article>
      })}</div>}
+    </Flow>
     {multi&&<div className="floatingRow"><span>已选 {selected.length} 个</span><button className="solid" disabled={!selected.length||busy} onClick={async()=>{try{await act({op:'queue',ids:selected},'已加入投递');choose([...selected]);select(false);pick([]);nav('activity',{tab:'待投递'})}catch{}}}>加入投递</button></div>}
    </div>
  </Shell>
@@ -96,15 +103,63 @@ export function Library({route}:{route:Route}){
 export function AddJob(){
  const {nav,act,back,busy,notice}=useDesk();
  const [v,set]=useState({company:'',role:'',city:'上海',district:'',type:'实习',track:'生物实验',url:'',summary:'',requires:'',major:'待确认',deadline:'',pay:[0,0],unit:'天',days:0,months:0,room:'未知',perks:''});
+ const [clip,paste]=useState(''),[message,say]=useState(''),[working,read]=useState(false);
+ const batch=useMemo(()=>parseList(clip),[clip]);
+ const [checked,choose]=useState<number[]>([]);
+ const identify=async()=>{
+    if(busy||working)return;
+    const details=parseShared(clip),url=safeDetail(v.url)||details.url;
+    let entry:any=null;read(true);
+    try{
+      if(url)try{entry=await act({op:'readDetail',url})}catch{}
+      if(entry?.state==='下线'){say('该岗位已下线，建议跳过。');return}
+      if(!entry&&!details.summary){say('无法读取详情。请复制职位文字后重试。');return}
+      const item=entry||details;
+      set(old=>{
+        const next={...old};
+        for(const k of Object.keys(old) as (keyof typeof old)[]){
+           if(item[k]!==undefined&&item[k]!==null&&item[k]!=='')(next as any)[k]=item[k]
+        }
+        if(url)next.url=url;
+        return next
+      });
+      say(entry?'已识别公开详情。核对下方信息后保存。':'已从文字提取线索。请确认城市、薪资和缺失条件。')
+    }finally{read(false)}
+ };
+ async function addBatch(){
+   if(!checked.length||working)return;
+   read(true);let count=0,duplicates=0;
+   try{
+     for(const ix of checked){
+       const result=await act({op:'import',job:batch[ix]});
+       if(result.duplicate)duplicates++;else count++;
+       choose(list=>list.filter(n=>n!==ix))
+     }
+     say('已收录 '+count+' 条，跳过重复 '+duplicates+' 条。请到岗位库核对详情。')
+   }catch{say('已收录 '+count+' 条。尚未处理的岗位仍保持勾选。')}finally{read(false)}
+ }
  const signal=parseSignals(v.role+'。'+v.summary+'。'+v.requires);
  const field=(key:keyof typeof v,name:string,type='text',opts?:string[]|readonly string[])=>{
   const change=(x:any)=>set(o=>({...o,[key]:type==='number'?Number(x):x}));
+  if(type==='date')return <Field name={name}><DatePick label={name} value={String(v[key])} onChange={change}/></Field>;
   return <Field name={name} full={type==='url'||type==='area'||key==='perks'}>{opts?<Select options={opts} value={String(v[key])} onChange={change}/>:type==='area'?<textarea required maxLength={500} value={String(v[key])} onChange={e=>change(e.target.value)} placeholder={key==='summary'?'摘录与工作有关的内容即可，不要包含身份证、私人聊天或内部文件。':'填写学历、专业、经验、出勤等要求。'}/>:<input required={['company','role','url'].includes(key)} type={type} value={String(v[key])} placeholder={key==='url'?'https://…':undefined} onChange={e=>change(e.target.value)}/>}</Field>
  };
  return <Shell title="添加岗位"><form className="narrow" onSubmit={async e=>{
   e.preventDefault();try{const out=await act({op:'import',job:{...v,summary:v.summary.replace(/\s+/g,' '),requires:v.requires.replace(/\s+/g,' '),days:v.days||signal.days,months:v.months||signal.months}});
    notice(out.duplicate?'已找到相同岗位，未重复收录':'已收入岗位库，原文待核实');nav('detail',{id:out.id})}catch{}
  }}>
+  <Card title="从平台识别">
+    <Field name="粘贴分享链接、职位说明或多条岗位" full>
+      <textarea rows={3} value={clip} disabled={working} placeholder="支持智联招聘、前程无忧和 BOSS 直聘" maxLength={190000} onChange={e=>{paste(e.target.value);choose([]);say('')}}/>
+    </Field>
+    {batch.length?<><div className="controlRow"><b>识别到 {batch.length} 条岗位</b>
+      <button type="button" className="soft tiny" disabled={working} onClick={()=>choose(checked.length===batch.length?[]:batch.map((_,i)=>i))}>{checked.length===batch.length?'清空':'全选'}</button></div>
+      {batch.map((j,i)=><CheckBox key={j.url} disabled={working} value={checked.includes(i)} onChange={v=>choose(xs=>v?[...xs,i]:xs.filter(n=>n!==i))}>
+         {j.city} · {j.role}　{j.company} · {j.pay[0]?j.pay.join('～')+' 元/'+j.unit:'薪资待核实'}</CheckBox>)}
+      <button type="button" className="solid submit" disabled={working||!checked.length} onClick={addBatch}>收录已选 {checked.length} 条线索</button>
+    </>:<button type="button" className="soft submit" disabled={working||busy||!(clip.trim()||v.url)} onClick={identify}>{working?'正在识别…':'识别并填入下方'}</button>}
+    <p role="status" className="hint">{message||'只读取公开详情。遇到验证时可粘贴招聘说明，经你核对后保存。'}</p>
+  </Card>
   <Card title="招聘原文"><div className="formGrid">
    {field('company','公司')}{field('role','岗位')}{field('city','城市','text',cities)}{field('district','区县')}
    {field('type','类型','text',['实习','正式'])}{field('track','方向','text',tracks)}{field('url','招聘详情地址','url')}{field('summary','工作内容','area')}{field('requires','任职条件','area')}
@@ -116,7 +171,7 @@ export function AddJob(){
    {field('days','每周几天','number')}{field('months','实习月数','number')}{field('perks','福利说明')}
   </div></Card>
   <Card title="从文字中识别"><Line title="学历与经验" right={signal.degree+' · '+(signal.years?signal.years+' 年':'年限待确认')}/><p className="note">{[...signal.flags,...signal.barriers,...signal.skills].join(' · ')||'填写要求后会在这里显示。'}</p></Card>
-  <button className="solid submit" disabled={busy}>保存到岗位库</button>
+  <button className="solid submit" disabled={busy||working}>保存到岗位库</button>
  </form></Shell>
 }
 
@@ -138,7 +193,7 @@ export function Economics({a}:{a:Ranked}){
  <div className="moneyMain"><div><span>预计月结余</span><h2>{b.has?moneySpan(b.balance):'收入待确认'}</h2></div><span>{b.has?b.caption:'暂不估算'}</span></div>
  <Line title="税前月收入" note={j.unit==='天'?'按 '+b.n+' 天出勤估算':'按月计薪'} right={b.has?moneySpan(b.income):'待确认'}/>
  <Line title="房租" note={j.room==='提供'?'有住宿，收费未明，保留原预算':j.room==='免费'?'写明提供免费住宿，水电另问':j.room==='未知'?'宿舍情况待核实':'需自理'} right={moneySpan(b.costs.rent)}/>
- <Line title="饮食" note={j.food?'按包餐估算':j.perks.includes('餐')?j.perks:'未核实的餐补不扣除'} right={moneySpan(b.costs.food)}/>
+ <Line title="饮食" note={j.food?'按包餐估算':b.mealCredit?'餐卡每月 '+b.mealCredit+' 元，仅用于抵扣餐费':j.perks.includes('餐')?j.perks:'未核实的餐补不扣除'} right={moneySpan(b.costs.food)}/>
  <Line title="通勤" note={j.shuttle?'有班车，路线与站点另问':'按自行通勤预算'} right={moneySpan(b.costs.travel)}/>
  <Line title="现金补贴" note={j.perks||'未说明'} right={j.subsidy?j.subsidy+' 元/月':'未另计'}/>
  <p className="hint">{b.base?'采用你保存的预算。':'采用可修改的试算值，未采集实时房源及通勤报价。'}扣除三项基本开支，未计个税、社保和押金。{j.unit==='天'?'日薪按每周出勤 × 4 周计算，最多 '+d.profile.workdays+' 天。':''}</p>

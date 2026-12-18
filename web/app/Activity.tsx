@@ -3,6 +3,8 @@ import {useEffect,useMemo,useState,useRef} from 'react';
 import {ArrowUpRight,AtSign,Bookmark,Calendar,Check,CheckCircle,ChevronRight,Circle,ClipboardCheck,Clock,FileText,Inbox,Mail,MessageCircle,Paperclip,ScanText,Shield,Trash2,Upload,UserRound,ChartNoAxesColumn,SquarePen,X} from 'lucide-react';
 import {day,dt,clock,when,type Desk,type Hist,type Step,type RecordInfo,steps,hrTypes,type Job,withHistory,needReview,performanceOf,payText} from '@/lib/types';
 import {type Ranked,assessHR,alerts,active} from '@/lib/logic';
+import {DatePick} from "./Picker";
+import {Flow} from "./Motion";
 import {letters,startText} from '@/lib/letters';
 import {useDesk,Shell,Card,Liquid,Line,JobRow,Blank,Spin,Label,Copy,Source,CheckBox,Field,Select,Star,Help,short,timeTag,swatch,styleVars,type Route} from './ui';
 const stages=['待投递','已投递','沟通中','已结束','邮件批次'];
@@ -10,9 +12,12 @@ const groupFor=(s:Step)=>['待投递'].includes(s)?0:s==='已投递'?1:['已沟�
 const latest=(a:Ranked)=>a.r.events[0]?.time||a.r.sentAt||0;
 
 export function Activity({route}:{route:Route}){
- const {d,rows,byId,nav,act,busy,notice,chosen,choose,now}=useDesk();
+ const {d,rows:all,byId,nav,act,busy,notice,chosen,choose,now}=useDesk();
+ const city=route.city,rows=city?all.filter(a=>a.j.city===city):all;
+ const batches=city?d.batches.filter(b=>b.list.some(j=>byId.get(j.id)?.j.city===city)):d.batches;
+ const [interviews,onlyInterviews]=useState(route.tab==='面试');
  const groups=[0,1,2,3].map(k=>rows.filter(a=>withHistory(a.r)&&groupFor(a.r.stage)===k).sort((a,b)=>latest(b)-latest(a)));
- const [part,goto]=useState(()=>route.tab&&stages.indexOf(route.tab)>=0?stages.indexOf(route.tab):route.id&&byId.get(route.id)?.r.stage?groupFor(byId.get(route.id)!.r.stage):groups[0].length?0:groups[2].length?2:groups[1].length?1:0);
+ const [part,goto]=useState(()=>route.tab==='面试'?2:route.tab&&stages.indexOf(route.tab)>=0?stages.indexOf(route.tab):route.id&&byId.get(route.id)?.r.stage?groupFor(byId.get(route.id)!.r.stage):groups[0].length?0:groups[2].length?2:groups[1].length?1:0);
  const pane=useRef<HTMLDivElement>(null);
  const [pending,ask]=useState(''),[channel,setChannel]=useState('招聘平台'),[version,changeVersion]=useState('');
  const queue=groups[0],open=queue.filter(a=>!a.r.batch&&a.l!==3),available=open.filter(a=>a.j.contact&&a.j.health==='已核对'&&now-a.j.checked<=7*86400000);
@@ -20,13 +25,13 @@ export function Activity({route}:{route:Route}){
  const mailIds=selected.map(a=>a.j.id);
  const duplicates=new Set(selected.map(a=>a.j.contact.toLowerCase())).size<selected.length;
  const urgent=alerts(rows,now).filter(n=>byId.get(n.id)?.r.sentAt);
- const list=groups[part]||[];
- const menu=stages.map((s,i)=>({s,n:i===4?d.batches.length:groups[i].length}));
- const to=(i:number)=>{goto(i);ask('');if(pane.current)pane.current.scrollTop=0};
+ const list=interviews&&part===2?groups[2].filter(a=>a.r.stage==='面试'):groups[part]||[];
+ const menu=stages.map((s,i)=>({s,n:i===4?batches.length:groups[i].length}));
+ const to=(i:number)=>{goto(i);onlyInterviews(false);ask('');if(pane.current)pane.current.scrollTop=0};
  function external(a:Ranked){ask(pending===a.j.id?'':a.j.id);setChannel(a.j.contact?'邮件自投':'招聘平台');changeVersion(letters(a.j,d.profile).variant)}
  useEffect(()=>{if(route.id)setTimeout(()=>document.getElementById('apply-'+route.id)?.scrollIntoView({block:'center'}),160)},[route.id]);
  const pick=(id:string)=>{if(!chosen.includes(id)&&selected.length>=8)return notice('一批最多预览 8 封邮件。');choose(chosen.includes(id)?chosen.filter(t=>t!==id):[...chosen,id])};
- return <Shell title="投递进度" className="splitView activity" wide actions={<button className="soft tiny" onClick={e=>nav('stats',{},e.currentTarget)}><ChartNoAxesColumn size={15}/>统计</button>}>
+ return <Shell title={city?city+"投递":"投递进度"} className="splitView activity" wide actions={<button className="soft tiny" onClick={e=>nav('stats',{},e.currentTarget)}><ChartNoAxesColumn size={15}/>统计</button>}>
   <aside className="sidebar progressAside" data-scroll="stages">
    <h2 className="largeTitle">投递进度</h2>
    <div className="sidelist">{menu.map(({s,n},i)=><button key={s} onClick={()=>to(i)} aria-pressed={i===part}><span className="grow"><b>{s}</b></span><span>{n}</span></button>)}</div>
@@ -35,12 +40,12 @@ export function Activity({route}:{route:Route}){
   </aside>
   <div className="reader" ref={pane} data-scroll="pipeline">
    <div className="sectionHeading">
-    <div><h2>{stages[part]}</h2>
+    <div><h2>{city?city+' · ':''}{interviews?'面试邀请':stages[part]}</h2>
     <p>{part===0?'网站只准备材料，发信须在 ChatGPT 中另行确认。':part===1?'按最近投递时间排序。':part===2?'查看沟通记录，确认面试安排。':part===3?'保留结果与复盘记录。':'每个批次分别保留确认和投递结果。'}</p></div>
     {part===0&&available.length>0&&<button className="soft tiny" onClick={()=>choose(selected.length===Math.min(8,available.length)?[]:available.slice(0,8).map(a=>a.j.id))}>{selected.length===Math.min(8,available.length)?'取消全选':'全选邮件'}</button>}
    </div>
-   <div className="subscene" key={part}>
-   {part===4?d.batches.length?d.batches.map(b=>{
+   <Flow value={part} order={part}>
+   {part===4?batches.length?batches.map(b=>{
      const conf=b.list.filter(m=>m.status==='待确认').length,sent=b.list.filter(m=>m.status==='已发送').length;
      return <Card key={b.code}><Line title={b.code+' · '+b.list.length+' 封'} note={timeTag(b.created)+'\n'+b.list.map(m=>m.company).join('、')} right={<span className="tinyText">{conf?(b.until<now?'确认过期':conf+' 封待确认'):sent===b.list.length?'已发送':b.list.map(m=>m.status).join(' / ')}</span>} onClick={el=>nav('batch',{id:b.code},el)}/></Card>
    }):<Blank title="还没有邮件批次" note="在待投递中勾选有核实邮箱的岗位，核对简历和正文后生成。"/>:
@@ -78,7 +83,7 @@ export function Activity({route}:{route:Route}){
       </>}
     </Card>
    })}
-   </div>
+   </Flow>
    {part===0&&available.length>0&&<div className="floatingRow"><span>{duplicates?'同一收件人请仅选一个岗位':'已选 '+selected.length+' 封邮件'}</span><button className="solid" disabled={!selected.length||duplicates||busy} onClick={e=>nav('review',{ids:mailIds},e.currentTarget)}>逐封预览</button></div>}
    <div className="onlyMobile stageLinks"><Line title="查看收藏" onClick={el=>nav('library',{id:'已收藏'},el)}/><Line title="核对 HR 回复" onClick={el=>nav('assistant',{tab:'邮件'},el)}/></div>
   </div>
@@ -123,7 +128,7 @@ function ReplyForm({a,done}:{a:Ranked;done:()=>void}){
    <p className="hint">这是本地关键词初判。请根据上下文更正分类和摘要。没有收到正式书面通知前，不自动标为录用。</p>
    <div className="formGrid">
     <Field name="沟通阶段"><Select value={kind} options={hrTypes} onChange={pick}/></Field>
-    {kind==='面试邀请'&&<Field name="面试时间（北京，可待定）"><input type="datetime-local" value={date} onChange={e=>setDate(e.target.value)}/></Field>}
+    {kind==='面试邀请'&&<Field name="面试时间（北京，可待定）"><DatePick label="面试时间" mode="datetime-local" value={date} onChange={setDate}/></Field>}
     <Field name="要保存的摘要" full><textarea rows={2} value={summary} maxLength={400} onChange={e=>title(e.target.value)}/></Field>
     {!analysis.risk&&<Field name="拟回复内容" full><textarea rows={4} value={reply} maxLength={600} onChange={e=>suggest(e.target.value)}/></Field>}
    </div>
@@ -148,7 +153,7 @@ export function Conversation({a}:{a:Ranked}){
     </div>
     {r.thread&&<Line title="已关联 Gmail 线程" note="只跟踪这个岗位已核实的来信。" onClick={el=>nav('assistant',{tab:'邮件'},el)}/>}
     {(r.stage==='面试'||phase==='面试')&&<div className="queries">
-     <Field name="面试时间（北京时间）"><input type="datetime-local" value={date} onChange={e=>stamp(e.target.value)}/></Field>
+     <Field name="面试时间（北京时间）"><DatePick label="面试时间" mode="datetime-local" value={date} onChange={stamp}/></Field>
      <div className="buttonRow"><button className="solid tiny" disabled={busy||date===r.date} onClick={()=>act({op:'date',id:j.id,date},'已保存时间').catch(()=>{})}>{date?'保存时间':'清除时间'}</button>
      {r.date&&<button className="soft tiny" onClick={()=>calendarFile(j,r.date)}><Calendar size={14}/>下载日历提醒</button>}</div>
      <p className="hint">导入日历后可提前一小时提醒。默认预留一小时，准确时长请与 HR 确认。</p>

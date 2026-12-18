@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "收录当前页职位",
+  "description": "仅在点击时识别当前招聘页的可见职位，在本地预览并复制到自己的岗位库。",
+  "version": "0.2.0",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "识别此页的招聘信息"
+  }
+}

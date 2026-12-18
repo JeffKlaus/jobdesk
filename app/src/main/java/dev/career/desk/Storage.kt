@@ -84,6 +84,7 @@ internal fun validateSnapshot(input:Obj):Obj {
         require(j.s("city") in cities && j.s("company").length in 1..90 && j.s("role").length in 1..100)
         require(j.s("id").matches(Regex("[a-zA-Z0-9_-]{1,90}")) && ids.add(j.s("id")))
         require(j.s("url").isEmpty() || hostSafe(j.s("url")))
+        require(j.i("mealCredit") in 0..9999)
         require(j.i("days") in 0..7 && j.i("months") in 0..48)
         require(j.arr("pay").length()==2 && (0..1).all { j.arr("pay").optDouble(it) in 0.0..100000.0 } &&
             j.range("pay").last>=j.range("pay").first && j.i("subsidy") in 0..100000) { "请检查薪资和补贴" }
@@ -118,7 +119,8 @@ internal fun localJob(a:Obj):Obj {
     } ?: v.s("degree","待核实")
     val yrs = Regex("([1-9])\\s*年(及)?以上.{0,6}经验").find(text)?.groupValues?.get(1)?.toInt() ?: 0
     val now=System.currentTimeMillis()
-    return v.put("id","my-"+id()).put("source","个人录入").put("via","个人录入").put("state","待核实")
+    val source=Markets.names.getOrNull(Markets.board(v.s("url")))
+    return v.put("id","my-"+id()).put("source",if(source==null)"个人录入" else "招聘平台").put("via",source?:"个人录入").put("state","待核实")
         .put("first",now).put("checked",0).put("health","需复查").put("questions",JSONArray())
         .put("barriers",JSONArray()).put("skills",JSONArray(skills)).put("degree",degree)
         .put("major","待确认").put("flags",JSONArray(filters)).put("contact","").put("subject","")
@@ -143,7 +145,7 @@ internal fun updateLocal(d:Desk,a:Obj):Obj {
         }
         "import" -> {
             val job=localJob(a.o("job"))
-            require(d.jobs.none { Integration.sameListing(it,Job(job)) }) { "已收录同一岗位，请直接搜索" }
+            require(d.jobs.none { Integration.sameListing(it,Job(job)) || Markets.board(job.s("url"))>=0 && Markets.cleanLink(it.url)==job.s("url") }) { "已收录同一岗位，请直接搜索" }
             s.arr("jobs").put(job)
         }
         "learn" -> {

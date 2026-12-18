@@ -68,6 +68,7 @@ export function normalizeJob(raw:any,first=Date.now(),curated=false):Job{
 }
 export function canonical(link:string){
  const u=new URL(link);u.hash='';
+ if(/^(?:www\.zhaopin\.com|www\.zhipin\.com|jobs\.51job\.com)$/.test(u.hostname))u.search='';
  for(const k of Array.from(u.searchParams.keys()))if(/^(?:utm_.*|pcm|from|ref|spm|track|share|source)$/i.test(k))u.searchParams.delete(k);
  u.searchParams.sort();return u.toString().replace(/\/$/,'')
 }
@@ -77,7 +78,7 @@ export function sameJob(a:Job,b:Job){
  if(a.city!==b.city||a.type!==b.type)return false;
  const sameCompany=cleanKey(a.company)===cleanKey(b.company);
  const sameUrl=canonical(a.url)===canonical(b.url);
- const uniqueLink=/\/intern\/inn_|\/jobdetail\/|\/jobs\/\d+|job-detail\?id=/.test(a.url);
+ const uniqueLink=/\/intern\/inn_|\/jobdetail\/|\/job_detail\/|jobs\.51job\.com\/|\/jobs\/\d+|job-detail\?id=/.test(a.url);
  return (sameUrl&&uniqueLink)||(sameCompany&&((a.detailCode&&b.detailCode)?a.detailCode===b.detailCode:position(a)===position(b)));
 }
 export function mergeJob(jobs:Job[],item:Job){

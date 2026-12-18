@@ -1,4 +1,6 @@
 'use client';
+import {Flow} from './Motion';
+import {DatePick} from './Picker';
 import {useState,useMemo,useEffect,useRef} from 'react';
 import {Check,Cloud,LockKeyhole,SlidersHorizontal,BookOpen,ChevronRight,Copy as CopyIcon,Download,ShieldCheck,Plus,Info,Clock,Smartphone,RefreshCcw} from 'lucide-react';
 import {type Desk,type Profile as Person,profileSchema,day,dt,when,clock,levels,cities,type City,exclude,costKeys,nums} from '@/lib/types';
@@ -23,6 +25,7 @@ export function ProfilePage({route}:{route:Route}){
  function reset(){draft=null;edit(base);initial(JSON.stringify(base));ask(false);err('')}
  const fact=(i:number,data:Partial<Person['facts'][number]>)=>patch({facts:p.facts.map((v,k)=>k===i?{...v,...data}:v)});
  function input(k:keyof Person,label:string,type:string='text',full=false,hint=''){
+  if(type==='month')return <Field key={k} name={label} full={full}><DatePick mode="month" value={String(p[k])} label={label} onChange={v=>patch({[k]:v})}/></Field>;
   const n=type==='number';
   return <Field key={k} name={label} full={full} hint={hint}><input type={type} step={k==='hours'?.25:undefined} value={p[k] as string|number} onChange={e=>patch({[k]:n?Number(e.target.value):e.target.value})}/></Field>
  }
@@ -52,7 +55,7 @@ export function ProfilePage({route}:{route:Route}){
    <div className="readerBar onlyMobile"><Liquid name="我的栏目" labels={tabs} value={active} onPick={change} className="miniRail"/></div>
    {modified&&mismatch&&<Card title="另一台设备更新了档案"><p>已保留当前草稿。请选用云端内容，或核对差异后明确保留本机改动。</p><div className="buttonRow"><button className="soft tiny" onClick={reset}>使用云端档案</button><button className="soft tiny" onClick={()=>initial(JSON.stringify(base))}>保留当前草稿</button></div></Card>}
    {error&&<p role="alert" className="warning">{error}</p>}
-   <div key={active} className="subscene">
+   <Flow value={active} order={active}>
     {active===0?<><Card title="个人资料"><div className="formGrid">
      {input('name','姓名')}{input('tel','联系电话','tel')}{input('mail','简历邮箱','email',true,'代发前必须与已连接的 Gmail 主账号相符。')}
     </div></Card>
@@ -86,21 +89,21 @@ export function ProfilePage({route}:{route:Route}){
     <Card title="反馈"><CheckBox value={p.useFeedback} onChange={useFeedback=>patch({useFeedback})}>根据真实收藏、跳过和投递记录微调同方向排序</CheckBox></Card></>:
     active===3?<><div className="sectionHeading"><div><h2>生活预算</h2><p>每月人民币，填写可以接受的支出区间。</p></div></div>
     <Card><Liquid labels={[...cities]} name="预算城市" className="miniRail" value={ix} onPick={swap}/>
-     <div key={city} className="subscene budgetFields">{costKeys.map(key=><Field name={costName[key]} key={key}><Range name={city+costName[key]} value={budget[key]} onChange={v=>patch({costs:{...p.costs,[city]:{...budget,[key]:v,custom:true}}})}/></Field>)}
+     <Flow value={ix} order={ix}><div className="budgetFields">{costKeys.map(key=><Field name={costName[key]} key={key}><Range name={city+costName[key]} value={budget[key]} onChange={v=>patch({costs:{...p.costs,[city]:{...budget,[key]:v,custom:true}}})}/></Field>)}
       <Line title="每月基本开支" note={budget.custom?'你的预算':'初始试算值'} right={nums(costKeys.reduce((t,k)=>t+budget[k][0],0),costKeys.reduce((t,k)=>t+budget[k][1],0))+' 元'}/>
-     </div>
+     </div></Flow>
      <p className="hint">初始数值是规划假设，不能当作实时市场房租。明确包住宿或包餐时，岗位详情会自动减掉对应费用。</p></Card>
     <Card title="日薪换算">{input('workdays','每月计薪天数上限','number',true,'每周 5 天时默认按 20 天估算。岗位每周天数更少时按 4 周折算。')}</Card></>:
     <Settings/>}
+   </Flow>
     {modified&&<div className="floatingRow"><button className="subtle tiny" onClick={()=>confirm?reset():ask(true)}>{confirm?'确认舍弃改动':'还原'}</button><button className="solid" disabled={busy||mismatch||saving} onClick={save}>保存档案</button></div>}
-   </div>
   </div>
  </Shell>
 }
 
 
 export function Settings(){
- const {d,nav,local,lastSync,offline,notice,refresh}=useDesk();
+ const {d,nav,local,lastSync,offline,notice,refresh,autoLoad,setAutoLoad}=useDesk();
  const t=d.runs[0];
  const [backup,showBackup]=useState(false);
  return <>
@@ -114,7 +117,8 @@ export function Settings(){
  <Card title="岗位与简报">
   <Line title="ChatGPT 助手" note="搜索四城、复核岗位和处理已投邮件" onClick={el=>nav('assistant',{},el)}/>
   <Line title="来源与核验记录" note={t?timeTag(t.time)+' · '+t.source:'未收录'} onClick={el=>nav('source',{},el)}/>
-  <Line title="早晚简报" note="北京时间 08:00 和 20:00。当前未开启云端定时检索或手机推送。" onClick={el=>nav('brief',{},el)}/>
+  <CheckBox value={autoLoad} onChange={setAutoLoad}>本机打开时自动找岗</CheckBox>
+  <Line title="早晚简报" note="北京时间 08:00、20:00 后首次打开或返回时检索，关闭后不推送。" onClick={el=>nav('brief',{},el)}/>
   <Line title="投递统计和试用反馈" onClick={el=>nav('stats',{},el)}/>
  </Card>
  <Card title="隐私与授权">

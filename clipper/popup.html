@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>收录职位</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header><h1>收录职位</h1><button id="scan">读取本页</button></header>
+<p id="status" role="status">在智联、前程无忧或 BOSS 直聘的搜索结果页打开。仅处理当前页已显示的职位。</p>
+<section id="tools" hidden><button id="all">全选</button><button id="none">清空</button></section>
+<main></main>
+<footer hidden>
+<button id="copy">复制已选</button>
+<p id="next">回到求职网页，打开「岗位库」右上角的 ＋，粘贴并确认。</p>
+</footer>
+<script src="read.js"></script><script src="popup.js"></script>
+</body>
+</html>

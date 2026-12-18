@@ -14,7 +14,7 @@ export function bridgePage(): Response {
       if(e.source && e.source!==window) return;
       paired=true;
       const port=e.ports[0];
-      const ops=new Set(['profile','import','request','closeRequest','learn','batch','cancel','check','reply','queue','stage','star','hide','note','date','handled','follow','sourceSeen','signature','discover']);
+      const ops=new Set(['profile','import','request','closeRequest','learn','batch','cancel','check','reply','queue','stage','star','hide','note','date','handled','follow','sourceSeen','signature','discover','readDetail']);
       port.onmessage=async ev=>{
         let token='';
         try {

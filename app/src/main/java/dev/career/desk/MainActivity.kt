@@ -1,6 +1,7 @@
 package dev.career.desk
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -47,6 +48,7 @@ class MainActivity : ComponentActivity(){
                 }
             }
         }
+        if(savedInstanceState==null)readShare(intent)
         enableEdgeToEdge()
         setContent {
             val isDark=isSystemInDarkTheme()
@@ -55,10 +57,24 @@ class MainActivity : ComponentActivity(){
                     else SystemBarStyle.light(android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle=style,navigationBarStyle=style)
             }
+            LaunchedEffect(state.desk!=null,state.paired,state.autoLoad,state.cloud,state.login,state.incoming) {
+                if(state.desk!=null&&state.login.isEmpty()) {
+                    state.presentShared()
+                    if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))state.openFeed()
+                }
+            }
             DeskApp(state,isDark)
         }
     }
-    override fun onResume(){super.onResume();state.tick()}
+    private fun readShare(intent:Intent?){
+        if(intent?.action!=Intent.ACTION_SEND||intent.type!="text/plain")return
+        val text=runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.take(8000)?.toString().orEmpty() }.getOrDefault("")
+        if(text.isNotBlank()){ state.incoming=text;state.presentShared() }
+    }
+    override fun onNewIntent(intent:Intent){
+        super.onNewIntent(intent);readShare(intent)
+    }
+    override fun onResume(){super.onResume();state.tick();state.openFeed()}
 }
 
 @Composable internal fun DeskApp(w:Workspace,dark:Boolean) {
@@ -222,8 +238,10 @@ internal val LocalMotionSetting=staticCompositionLocalOf { mutableStateOf(false)
                     if(reduce) fadeIn(tween(90)) togetherWith fadeOut(tween(65))
                     else {
                         val sign=if(targetState>initialState) 1 else -1
-                        (fadeIn(tween(176))+slideInHorizontally(tween(278,easing=Ease)){it*sign/13}) togetherWith
-                            (fadeOut(tween(115))+slideOutHorizontally(tween(188,easing=Ease)){-it*sign/17})
+                        (slideInHorizontally(spring(.93f,335f)){it*sign/4} +
+                            scaleIn(spring(.9f,365f),initialScale=.971f) + fadeIn(tween(218,36,easing=Ease))) togetherWith
+                            (slideOutHorizontally(tween(295,easing=LeaveEase)){-it*sign/6} +
+                            scaleOut(tween(274,easing=LeaveEase),targetScale=.958f) + fadeOut(tween(189,easing=LeaveEase)))
                     }
                 },label="tab") { index ->
                     holder.SaveableStateProvider("tab$index") {

@@ -6,10 +6,11 @@ import {type Ranked} from '@/lib/logic';
 const tones=['#1674dd','#6964c3','#18815e','#176592'];
 
 export type Page='home'|'library'|'detail'|'materials'|'skills'|'activity'|'profile'|'brief'|'source'|'review'|'batch'|'create'|'inbox'|'install'|'assistant'|'stats'|'lesson'|'check';
-export type Route={page:Page;id?:string;tab?:string;ids?:string[];x?:number;y?:number;w?:number;h?:number;key?:number;delay?:number};
+export type Route={page:Page;city?:string;id?:string;tab?:string;ids?:string[];x?:number;y?:number;w?:number;h?:number;key?:number;delay?:number};
 export type Jump=(page:Page,args?:Partial<Route>,origin?:Element|null)=>void;
 export type Packet={sha:string;bytes:Uint8Array;filename:string;src:string;commands:import('@/lib/pdf-layout').Paint[]};
 export interface Model {
+ autoLoad:boolean;setAutoLoad:(enabled:boolean)=>void;discovering:boolean;feedError:string;
  d:Desk;rows:Ranked[];byId:Map<string,Ranked>;nav:Jump;back:()=>void;root:()=>void;prev:string;
  act:(a:any,note?:string)=>Promise<any>;busy:boolean;notice:(s:string)=>void;refresh:()=>Promise<void>;lastSync:number;offline:boolean;local:boolean;
  pdf:(j:Job,change?:(v:string)=>void)=>Promise<Packet>;savePdf:(packet:Packet,id:string)=>Promise<string>;
@@ -114,7 +115,7 @@ export function JobRow({a,right,show='fit'}:{a:Ranked;right?:ReactNode;show?:'fi
  {!right&&<ChevronRight size={15}/>}</button>{right}</div>
 }
 export function Field({name,children,full=false,hint}:{name:ReactNode;children:ReactNode;full?:boolean;hint?:ReactNode}){return <label className={'field'+(full?' full':'')}><span>{name}</span>{children}{hint&&<small>{hint}</small>}</label>}
-export function Select({value,options,onChange,label}:{value:string;options:readonly string[];onChange:(s:any)=>void;label?:string}){return <select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>{options.map(s=><option key={s} value={s}>{s}</option>)}</select>}
+export {Select,DatePick} from './Picker';
 export function CheckBox({value,onChange,children,disabled=false}:{value:boolean;onChange:(b:boolean)=>void;children:ReactNode;disabled?:boolean}){
  return <label className="checkBox"><input type="checkbox" checked={value} disabled={disabled} onChange={e=>onChange(e.target.checked)}/><span>{children}</span></label>
 }
