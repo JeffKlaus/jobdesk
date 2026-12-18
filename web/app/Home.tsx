@@ -89,8 +89,7 @@ export default function Home(){
       <Newspaper size={19} strokeWidth={1.9}/><span>今日简报</span>{!!todo.length&&<i/>}
      </button>
      <div className="panorama">
-      <Postcards selected={filter} label={city||"四城"}/>
-      {!filter&&cities.map((c,i)=><button key={c} aria-label={'查看'+c+'推荐'} onClick={()=>change(i+1)} title={c}/>)}
+      <Postcards selected={filter} label={city||"四城"} onPick={change}/>
      </div>
      <div className="metrics">
       {stats.map(s=><button key={s.key} onClick={s.to}><strong key={s.n} className="liveNumber">{s.n}</strong><span>{s.key}</span></button>)}

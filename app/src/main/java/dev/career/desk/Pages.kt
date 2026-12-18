@@ -1,7 +1,6 @@
 package dev.career.desk
 
 import android.content.ClipData
-import android.graphics.BitmapFactory
 import kotlinx.coroutines.*
 import android.content.ClipboardManager
 import android.content.Context
@@ -145,38 +144,16 @@ internal val LocalOnRoot=staticCompositionLocalOf {false}
 }
 
 // Share the same lateral spring between the picture and its content, even on reversals.
-internal fun <T> AnimatedContentTransitionScope<T>.flowMotion(next:Int,previous:Int,reduced:Boolean,art:Boolean=false):ContentTransform {
+internal fun <T> AnimatedContentTransitionScope<T>.flowMotion(next:Int,previous:Int,reduced:Boolean):ContentTransform {
     if(reduced)return (fadeIn(tween(92)) togetherWith fadeOut(tween(76))).using(SizeTransform(clip=false){_,_->snap()})
     val sign=if(next>=previous)1 else -1
-    val arrival=slideInHorizontally(spring(.89f,345f)){it*sign/(if(art)4 else 6)}+
-        scaleIn(spring(.9f,330f),initialScale=if(art).939f else .984f)+fadeIn(tween(219,34,easing=Ease))
-    val departure=slideOutHorizontally(tween(293,easing=LeaveEase)){-it*sign/(if(art)5 else 8)}+
-        scaleOut(tween(265,easing=LeaveEase),targetScale=if(art).91f else .97f)+fadeOut(tween(172,easing=LeaveEase))
+    val arrival=slideInHorizontally(spring(.89f,345f)){it*sign/6}+
+        scaleIn(spring(.9f,330f),initialScale=.984f)+fadeIn(tween(219,34,easing=Ease))
+    val departure=slideOutHorizontally(tween(293,easing=LeaveEase)){-it*sign/8}+
+        scaleOut(tween(265,easing=LeaveEase),targetScale=.97f)+fadeOut(tween(172,easing=LeaveEase))
     return (arrival togetherWith departure).using(SizeTransform(clip=false){_,_->spring(.96f,365f)})
 }
-@Composable private fun BoxScope.Postcards(ix:Int,reduced:Boolean){
-    val resources=LocalContext.current.resources
-    val scenes=remember {listOf(R.drawable.skyline,R.drawable.city_sh,R.drawable.city_gz,R.drawable.city_can,R.drawable.city_sz)}
-    val art=remember {mutableStateMapOf<Int,ImageBitmap>()}
-    LaunchedEffect(resources) {
-        // Decoding on the UI thread at the exact moment of a drag causes a visible hitch.
-        for(i in (listOf(ix)+scenes.indices).distinct()){
-            art[i]=withContext(Dispatchers.IO){
-                val bitmap=BitmapFactory.decodeResource(resources,scenes[i])
-                bitmap.prepareToDraw();bitmap.asImageBitmap()
-            }
-        }
-    }
-    val current=if(ix in art.keys)ix else if(0 in art.keys)0 else -1
-    AnimatedContent(current,transitionSpec={flowMotion(targetState,initialState,reduced,true)},
-        modifier=Modifier.matchParentSize(),contentAlignment=Alignment.Center,label="postcards"){pos->
-        val img=art[pos]
-        if(img!=null)Image(img,if(pos==0)"四城合景" else cities[pos-1]+"城市景观",Modifier.fillMaxSize(),
-            contentScale=ContentScale.Fit,filterQuality=FilterQuality.Medium)
-        else Spacer(Modifier.fillMaxSize())
-    }
-}
-@Composable internal fun Today(){
+@Composable internal fun Today(cityViews:Map<Int,android.graphics.Bitmap>){
     val w=W
     val d=D
     val now=d.now
@@ -230,32 +207,14 @@ internal fun <T> AnimatedContentTransitionScope<T>.flowMotion(next:Int,previous:
                     }
                 }
                 Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max=485.dp).fillMaxWidth().padding(top=1.dp,bottom=4.dp)
-                    .aspectRatio(2.33f).graphicsLayer {
+                    .aspectRatio(1f/.567f).graphicsLayer {
                         val scroll=if(still)0f else (state.value/hdr).coerceIn(0f,1f)
                         translationY=scroll*12.dp.toPx()
                         translationX=0f
-                        scaleX=1.035f-.046f*scroll;scaleY=scaleX
+                        scaleX=1.018f-.038f*scroll;scaleY=scaleX
                         alpha=(if(palette.dark).91f else 1f)-.3f*scroll
                     }) {
-                    Canvas(Modifier.matchParentSize()) {
-                        val h=size.height
-                        with(drawContext.canvas){
-                            save()
-                            translate(size.width*.5f,h*.83f)
-                            scale(1f,.103f)
-                            drawCircle(Offset.Zero,size.width*.49f,Paint().apply {
-                                shader=RadialGradientShader(Offset.Zero,size.width*.49f,
-                                    listOf(palette.shade.copy(.19f),palette.shade.copy(.10f),Color.Transparent))
-                            })
-                            restore()
-                        }
-                    }
-                    Postcards(ix,still)
-                    if(ix==0)Row(Modifier.fillMaxSize()) {
-                        listOf(.32f,.17f,.19f,.32f).forEachIndexed { index,f ->
-                            Box(Modifier.weight(f).fillMaxHeight().press(amount=1f,desc="查看"+cities[index]+"推荐"){ix=index+1})
-                        }
-                    }
+                    CityOrbit(ix,still,cityViews){ix=it}
                 }
                 Row(Modifier.fillMaxWidth().padding(top=4.dp),verticalAlignment=Alignment.CenterVertically) {
                     names.forEachIndexed { i,name->

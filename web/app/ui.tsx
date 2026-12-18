@@ -11,7 +11,7 @@ export type Jump=(page:Page,args?:Partial<Route>,origin?:Element|null)=>void;
 export type Packet={sha:string;bytes:Uint8Array;filename:string;src:string;commands:import('@/lib/pdf-layout').Paint[]};
 export interface Model {
  autoLoad:boolean;setAutoLoad:(enabled:boolean)=>void;discovering:boolean;feedError:string;
- d:Desk;rows:Ranked[];byId:Map<string,Ranked>;nav:Jump;back:()=>void;root:()=>void;prev:string;
+ d:Desk;rows:Ranked[];byId:Map<string,Ranked>;nav:Jump;back:()=>void;root:()=>void;prev:string;primary?:boolean;
  act:(a:any,note?:string)=>Promise<any>;busy:boolean;notice:(s:string)=>void;refresh:()=>Promise<void>;lastSync:number;offline:boolean;local:boolean;
  pdf:(j:Job,change?:(v:string)=>void)=>Promise<Packet>;savePdf:(packet:Packet,id:string)=>Promise<string>;
  chosen:string[];choose:(ids:string[])=>void;install:()=>void;canInstall:boolean;now:number;active:boolean
@@ -23,10 +23,10 @@ export const swatch=(city:string)=>tones[cities.indexOf(city as any)]||tones[0];
 export const styleVars=(o:Record<string,string|number>)=>o as CSSProperties;
 export const titles:Record<Page,string>={home:'今日推荐',library:'岗位库',detail:'岗位详情',materials:'求职材料',skills:'技能提升',activity:'投递进度',profile:'我的档案',brief:'今日简报',source:'来源核验',review:'预览投递',batch:'投递批次',create:'添加岗位',inbox:'沟通记录',install:'添加到桌面',assistant:'ChatGPT 助手',stats:'投递分析',lesson:'练习计划',check:'核验记录'};
 export function Shell({title,sub,actions,children,wide=false,className=''}:{title:string;sub?:string;actions?:ReactNode;children:ReactNode;wide?:boolean;className?:string}){
- const {back,prev}=useDesk();
+ const {back,prev,primary}=useDesk();
  return <div className={'sheet '+className}>
-  <header className="sheetBar"><div className="sheetLeft">
-    <button onClick={back} className="back" aria-label="返回"><ChevronLeft size={21} strokeWidth={2.2}/><span>{prev||'返回'}</span></button></div>
+  <header className={'sheetBar'+(primary?' primaryHeader':'')}>{!primary&&<div className="sheetLeft">
+    <button onClick={back} className="back" aria-label="返回"><ChevronLeft size={21} strokeWidth={2.2}/><span>{prev||'返回'}</span></button></div>}
     <div className="sheetTitle"><h1>{title}</h1>{sub&&<small>{sub}</small>}</div>
     <div className="sheetRight">{actions}</div>
   </header>

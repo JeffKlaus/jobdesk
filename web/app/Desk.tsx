@@ -101,7 +101,7 @@ function Layer({route,top,leaving,model,popDone,previous,travel,sleeping}:{sleep
   const focus=ref.current?.querySelector<HTMLElement>('.sheetTitle h1,h1');
   if(focus){focus.setAttribute('tabindex','-1');focus.focus({preventScroll:true})}
  },[active]);
- return <AppContext.Provider value={{...model,prev:previous,active}}>
+ return <AppContext.Provider value={{...model,prev:previous,active,primary:tabIndex(route.page)>=0&&(!previous||previous===titles.home)}}>
   <section className={'layer '+(tabIndex(route.page)>=0?'tabPage ':'')+(active?'topLayer':leaving?'leaving':'underLayer')} aria-label={titles[route.page]} ref={ref} inert={!active} hidden={sleeping}>
     {route.page==='home'?<Home/>:<Views route={route}/>}
   </section>

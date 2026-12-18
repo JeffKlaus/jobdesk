@@ -165,6 +165,7 @@ internal val LocalMotionSetting=staticCompositionLocalOf { mutableStateOf(false)
     val list=w.stack
     val reduce=LocalLightMotion.current
     val holder=rememberSaveableStateHolder()
+    val cityViews=rememberCityViews()
     val backdrop=rememberLayerBackdrop()
     var displayed by remember {mutableStateOf(list)}
     var drag by remember { mutableFloatStateOf(Float.NaN) }
@@ -245,7 +246,7 @@ internal val LocalMotionSetting=staticCompositionLocalOf { mutableStateOf(false)
                     }
                 },label="tab") { index ->
                     holder.SaveableStateProvider("tab$index") {
-                        CompositionLocalProvider(LocalOnRoot provides true) { when(index){0->Today();1->Library();2->Applications();3->Skills();4->Account()} }
+                        CompositionLocalProvider(LocalOnRoot provides true) { when(index){0->Today(cityViews);1->Library();2->Applications();3->Skills();4->Account()} }
                     }
                 }
             }

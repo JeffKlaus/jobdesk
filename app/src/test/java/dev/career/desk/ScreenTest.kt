@@ -134,6 +134,8 @@ class ScreenTest {
         compose.runOnIdle { w.desk=desk }
         compose.waitForIdle()
         assertEquals(5,w.desk!!.picks().size)
+        compose.waitUntil(12000L){compose.onAllNodesWithContentDescription("四城合景").fetchSemanticsNodes().isNotEmpty()}
+        compose.waitForIdle()
         capture("example-home")
         compose.runOnIdle { w.goto("detail","one") }
         capture("example-detail")
