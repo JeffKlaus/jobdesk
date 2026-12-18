@@ -60,7 +60,7 @@ export async function change(e:Env,d:Desk,a:any){
  case 'batch':return await createBatch(e,d,a.list);
  case 'cancel':return cancelBatch(d,a.code);
  case 'check':return await verifySources(d,a.ids);
- case 'discover':return await discover(d,a.slot,publicHtml,a.opening===true);
+ case 'discover':return await discover(d,a.slot,publicHtml,a.opening===true,a.phone===true);
  case 'readDetail':{
     const link=safeDetail(str(1800).parse(a.url));check(link,'请粘贴三大平台的完整职位链接。');
     const j=parseOpening(await publicHtml(link,9500),link);check(j,'无法读取完整详情，请打开原站并粘贴职位内容。');

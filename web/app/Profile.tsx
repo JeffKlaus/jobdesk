@@ -118,7 +118,7 @@ export function Settings(){
   <Line title="ChatGPT 助手" note="搜索四城、复核岗位和处理已投邮件" onClick={el=>nav('assistant',{},el)}/>
   <Line title="来源与核验记录" note={t?timeTag(t.time)+' · '+t.source:'未收录'} onClick={el=>nav('source',{},el)}/>
   <CheckBox value={autoLoad} onChange={setAutoLoad}>本机打开时自动找岗</CheckBox>
-  <Line title="早晚简报" note="北京时间 08:00、20:00 后首次打开或返回时检索，关闭后不推送。" onClick={el=>nav('brief',{},el)}/>
+  <Line title="早晚简报" note="网页在北京时间 08:00、20:00 后首次打开时检索。安卓 App 可另开后台找岗。" onClick={el=>nav('brief',{},el)}/>
   <Line title="投递统计和试用反馈" onClick={el=>nav('stats',{},el)}/>
  </Card>
  <Card title="隐私与授权">
@@ -144,6 +144,6 @@ export function Install(){
   <Line title="iPhone" note="使用 Safari 打开网址，点分享，选择“添加到主屏幕”。如有“作为网页 App 打开”，请打开该选项。"/>
   <Line title="安卓" note="用 Chrome 打开，在右上角菜单选择“添加到主屏幕”或“安装应用”。在聊天软件内看不到时，请切换到系统浏览器。"/>
   <Line title="当前设备" note={standalone?'已处于独立窗口模式。':support?'已注册网站服务，安装入口由当前浏览器决定。':'请联网后从正式网址打开。'}/>
-  <p className="hint">添加到桌面后仍需登录和联网，手机简报通知尚未启用。</p>
+  <p className="hint">桌面网页需要登录和联网。接收新岗位通知请使用安卓 App。</p>
  </Card></Shell>
 }

@@ -36,6 +36,12 @@ try {
  assert.equal(app.safeDetail('分享 '+link+'?token=a'),link);
  const text='生物检测实习生招聘_测试生命科技公司招聘 - 智联招聘 举报 160-200元/天 上海 浦东新区 本科 实习 4个月 5天/周 立即投递 职位描述 生物科学本科在读，负责实验记录与资料核对，餐补600元/月（充值到餐卡），提供住宿。';
  const ad=app.parseOpening(text,link,'上海');
+ const related=app.parseOpening(text.replace("生物科学本科在读","生物工程、生物技术等相关专业在校生，偶尔周六到岗"),link,"上海");
+ assert.equal(related.major,"相近");
+ assert(related.questions.some(q=>q.includes("周末")));
+ const mismatch=app.parseOpening(text.replace("生物科学本科在读","仅限2036届生物科学本科在读"),link,"上海");
+ assert.deepEqual(mismatch.cohorts,["2036"]);
+ assert.equal(app.evaluate(mismatch,d,t).l,3);
  assert.equal(ad.days,5);
  assert.equal(ad.months,4);
  assert.deepEqual(ad.pay,[160,200]);
@@ -64,6 +70,12 @@ try {
  assert.equal(run,await app.discover(blank,0,fetchPage));
  assert.equal(hits,before);
  assert.equal(blank.jobs.length,1);
+ const handset=app.initial();
+ const mobile=await app.discover(handset,0,fetchPage,true,true);
+ assert.equal(mobile.source,"手机后台更新");
+ const jobsFetched=hits;
+ assert.equal(mobile,await app.discover(handset,0,fetchPage,true));
+ assert.equal(hits,jobsFetched);
  console.log('OK. Public catalogs, share preview, city scope, duplicate windows, card credit and access challenges.');
  console.log('OK. Empty profile, pay, filters, experience levels, owner gate, origins and batch safety.')
 } catch(e) {console.error(e.name,e.message);process.exitCode=1}

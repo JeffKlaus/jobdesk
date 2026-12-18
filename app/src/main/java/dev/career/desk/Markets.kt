@@ -127,7 +127,7 @@ internal object Markets {
         val closed=Regex("职位已下线|职位已下架|职位已停止招聘|职位已关闭|职位已过期").containsMatchIn(s.take(500))
         val desc=s.split(Regex("职位描述|职位信息|工作职责|岗位职责"),limit=2).getOrNull(1)?.split(Regex("登录查看完整内容|工作地点|公司简介|职位推荐|职能类别|工作地址|公司介绍"),limit=2)?.first()?.take(5100).orEmpty()
         if(!closed&&desc.length<16)return null
-        val intern="实习" in role+loc||Regex("总实习月数|实习岗位|实习时长").containsMatchIn(s.take(900))
+        val intern="实习" in role.replace("研究实习员","")+loc||Regex("总实习月数|实习岗位|实习时长").containsMatchIn(s.take(900))
         val row=JobSearch.item(org,role,place,"$loc $desc",intern,url,now)?:return null
         val education=Regex("学历不限|不限学历|大专|本科|硕士|博士").find(loc)?.value?:row.s("degree","待核实")
         val degree=if("不限" in education)"不限" else education
@@ -158,7 +158,8 @@ internal object Markets {
         if(Regex("轮班|倒班|两班倒|夜班").containsMatchIn(desc)&&!Regex("无夜班|无需倒班").containsMatchIn(desc))questions.add("需要轮班，请确认夜班频率和连续时长。")
         if(Regex("尽快到岗|天内到岗").containsMatchIn(desc))questions.add("需核实是否接受计划入职时间。")
         if(room=="提供")questions.add("宿舍是否收费，水电如何结算？")
-        val years=maxOf(row.i("years"),numbers(loc,"""([1-9])(?:[-~至][1-9])?年(?:经验|以上|\s|$)"""))
+        val required=numbers(desc,"""([1-9])\s*年(?:及)?以上[^。；，]{0,18}(?:工作|岗位|行业)经验""")
+        val years=maxOf(row.i("years"),required,numbers(loc,"""([1-9])(?:[-~至][1-9])?年(?:经验|以上|\s|$)"""))
         val skills=row.items("skills").toMutableList()
         listOf("PCR","ELISA","HPLC","GMP","Excel","SOP").filter{desc.contains(it,true)&&skills.none{s->it in s}}.forEach{skills.add(it)}
         return row.put("source","招聘平台").put("via",names[k]).put("state",if(closed)"下线" else "在列")

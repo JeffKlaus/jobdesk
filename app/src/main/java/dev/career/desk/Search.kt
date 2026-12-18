@@ -12,8 +12,6 @@ import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 
 internal object JobSearch {
@@ -72,19 +70,29 @@ internal object JobSearch {
             "type" to if(intern)"实习" else "正式","unit" to "月","track" to direction,"pay" to listOf(0,0)))
         val degree=j.s("degree")
         val skills=j.items("skills").take(4).joinToString("、")
-        val major=if(Regex("生物科学|生命科学|生物学类|生物类").containsMatchIn(desc))"相近" else "待确认"
+        val related=Regex("生物科学|生命科学|生物学类|生物类|(?:生物技术|生物工程|生物学)[^。；]{0,30}(?:专业|在校|毕业|学历|方向)")
+        val major=if(related.containsMatchIn(desc))"相近" else "待确认"
+        val cohorts=Regex("""(?<![0-9])(?:20)?(2[0-9]|3[0-9])\s*届""").findAll("$role $desc")
+            .map { "20"+it.groupValues[1] }.distinct().take(6).toList()
+        val students=cohorts.isNotEmpty() || Regex("应届生|应届毕业生|校园招聘|校招").containsMatchIn("$role $desc")
+        val checks=mutableListOf("可否接受当前专业、毕业年份和到岗安排？")
+        if(Regex("(?:周六|星期六|周末)[^。；]{0,28}(?:值班|轮值|到岗|上班)").containsMatchIn(desc) &&
+            !Regex("(?:无需|无须|不用)(?:周六|星期六|周末)").containsMatchIn(desc))
+            checks.add("有周末到岗安排，请确认频率、调休和出勤要求。")
         val requirement=if(major=="相近")"生物相关" else "专业范围待确认"
         val original=if(publicPost.matches(url))"实习僧" else "$company 官网"
         val years=if(j.i("years")>0)"，原文涉及工作经验要求" else ""
         val detail=if(skills.isBlank())"详情请见招聘原文。" else "可能涉及$skills。"
         val blocks=mutableListOf<String>()
+        if(Regex("不(?:接受|招收|考虑)应届|仅限社招").containsMatchIn(desc))blocks.add("不接受应届生")
         if(Regex("须已毕业|仅限往届|限已毕业|离校.{0,7}未就业").containsMatchIn(desc))blocks.add("限毕业生")
         if(Regex("必须.{0,12}资格证|持有.{0,12}执业证|须有.{1,12}资格证").containsMatchIn(desc))blocks.add("明确要求证书，请核对证书条件")
         return j.put("id","post-"+id()).put("state","在列").put("source",if(publicPost.matches(url))"招聘平台" else "企业官网").put("via",original)
             .put("first",time).put("checked",time).put("health","已核对").put("checkedNote","依据公开详情提取，工作地点和到岗安排请与招聘方确认。")
             .put("summary",direction+"方向的"+j.s("type")+"岗位。"+detail)
             .put("major",major).put("requires",listOf(degree,requirement).joinToString(" · ")+years+"。")
-            .put("barriers",JSONArray(blocks)).put("questions",JSONArray(listOf("可否接受当前专业、毕业年份和到岗安排？")))
+            .put("cohorts",JSONArray(cohorts)).put("campus",students)
+            .put("barriers",JSONArray(blocks)).put("questions",JSONArray(checks))
     }
 
     internal fun readPost(html:String,url:String,city:String,time:Long):Obj? {
@@ -154,7 +162,9 @@ internal object JobSearch {
             check(conn.responseCode==200 && conn.contentType?.contains("text/html",ignoreCase=true)==true)
             val cap=if("www.zhaopin.com/" in link)3_400_000 else 1_600_000
             require(conn.contentLengthLong<=cap)
-            val stream=ByteArrayOutputStream()
+            val stream=object:ByteArrayOutputStream(){
+                fun prefix()=String(buf,0,minOf(2500,size()),Charsets.ISO_8859_1)
+            }
             val deadline=System.nanoTime()+7_000_000_000L
             conn.inputStream.use { input->
                 val buffer=ByteArray(16384)
@@ -165,7 +175,7 @@ internal object JobSearch {
                     stream.write(buffer,0,n)
                 }
             }
-            val header=conn.contentType.orEmpty()+" "+String(stream.toByteArray(),0,minOf(2500,stream.size()),Charsets.ISO_8859_1)
+            val header=conn.contentType.orEmpty()+" "+stream.prefix()
             return stream.toString(if(Regex("""(?:charset|encoding)\s*=\s*["']?(gbk|gb2312|gb18030)""",RegexOption.IGNORE_CASE).containsMatchIn(header))"GB18030" else "UTF-8")
         }finally{conn.disconnect()}
     }
@@ -174,7 +184,7 @@ internal object JobSearch {
     internal fun mergeChanges(before:Desk,latest:Desk,result:Obj):Obj {
         val next=latest.raw.cloneJson()
         val run=result.objects("runs").first().cloneJson()
-        if(next.objects("runs").any { it.s("rid")==run.s("rid") })return next
+        if(next.objects("runs").any { it.s("rid")==run.s("rid")&&it.i("ok",1)>0 })return next
         val base=before.jobs.associateBy{it.id}
         val rows=next.objects("jobs").toMutableList()
         var added=0
@@ -191,19 +201,21 @@ internal object JobSearch {
             }
         }
         run.put("added",added)
-        next.put("runs",JSONArray((listOf(run)+next.objects("runs")).take(180)))
+        next.put("runs",JSONArray((listOf(run)+next.objects("runs").filterNot { it.s("rid")==run.s("rid") }).take(180)))
         return next.put("rev",next.i("rev")+1)
     }
 
     private data class Page(val link:String,val name:String,val city:String="")
     internal suspend fun refresh(d:Desk,slot:Int,reader:(String)->String=::readPage)=collect(d,slot,false,reader)
     internal suspend fun onOpen(d:Desk,reader:(String)->String=::readPage)=collect(d,periodOf(System.currentTimeMillis(),d.plan.citiesEnabled).slot,true,reader)
-    private suspend fun collect(d:Desk,slot:Int,opening:Boolean,reader:(String)->String):Obj=coroutineScope {
+    internal suspend fun scheduled(d:Desk,reader:(String)->String=::readPage)=
+        collect(d,periodOf(System.currentTimeMillis(),d.plan.citiesEnabled).slot,true,reader,true)
+    private suspend fun collect(d:Desk,slot:Int,opening:Boolean,reader:(String)->String,background:Boolean=false):Obj=coroutineScope {
         require(slot in groups.indices)
         val now=System.currentTimeMillis()
         val win=periodOf(now,d.plan.citiesEnabled)
         val tag=if(opening)win.key else "public-$slot-"+(now/600000)+"-"+win.mask
-        if(d.raw.objects("runs").any{it.s("rid")==tag||!opening&&it.s("rid").startsWith("public-$slot-")&&
+        if(d.raw.objects("runs").any{it.s("rid")==tag && (!background||it.i("ok",1)>0)||!opening&&it.s("rid").startsWith("public-$slot-")&&
                 it.optLong("time")>now-600000&&it.items("cities").toSet()==d.plan.citiesEnabled.toSet()})return@coroutineScope d.raw
         val start=System.nanoTime()
         val scopeCities=cities.filter { it in d.plan.citiesEnabled }
@@ -219,16 +231,28 @@ internal object JobSearch {
         fun status(row:Obj,state:String){
             if(row.s("status")!="已核对")row.put("status",state)
         }
-        val max=Semaphore(3)
-        suspend fun fetch(targets:List<Page>):List<Pair<Page,String>> =coroutineScope{
-            targets.map {p->async(Dispatchers.IO){
-                max.withPermit {
-                    if((System.nanoTime()-start)/1000000>33000L||total.get()>=43)return@withPermit p to ""
-                    total.incrementAndGet()
+        // Keep three downloads in flight and release each raw page as soon as it has
+        // been parsed, preserving source order without holding the whole round in RAM.
+        suspend fun visit(targets:List<Page>,read:(Page,String)->Unit)=coroutineScope{
+            val remaining=targets.iterator()
+            val queue=ArrayDeque<Deferred<Pair<Page,String>>>()
+            fun launchNext(){
+                if(!remaining.hasNext())return
+                val p=remaining.next()
+                val allowed=(System.nanoTime()-start)/1000000<=33000L && total.get()<43
+                if(allowed)total.incrementAndGet()
+                queue.addLast(async(Dispatchers.IO){
+                    if(!allowed)return@async p to ""
                     val html=try { reader(p.link) } catch(e:CancellationException){throw e}catch(e:Exception){""}
                     p to if(html.isBlank()||serverBlocks.containsMatchIn(plain(html.take(3500)).take(220)))"" else html
-                }
-            }}.awaitAll()
+                })
+            }
+            repeat(3){launchNext()}
+            while(queue.isNotEmpty()){
+                val (page,html)=queue.removeFirst().await()
+                launchNext()
+                read(page,html)
+            }
         }
         val lists=words.flatMap {term->scopeCities.map { c->Page(query(c,term),"$c · $term",c) }}.toMutableList()
         if("赣州" in scopeCities){lists.add(Page(qf,"赣州 · 青峰医药"));lists.add(Page("$qf?page=3","赣州 · 青峰实习"))}
@@ -270,9 +294,9 @@ internal object JobSearch {
             val choice=fresh.firstOrNull()?:postings.takeIf{it.isNotEmpty()}?.let{it[((now/43200000L)%it.size).toInt()]}
             if(choice!=null)related[key]=Page(choice.link,src.name,src.city)
         }
-        for((src,html) in fetch(lists)){
-            if(src.name in Markets.names){marketplace(src,html);continue}
-            if(html.isEmpty()){errors.add(src.name+" · 未能访问或超时");continue}
+        visit(lists){src,html->
+            if(src.name in Markets.names){marketplace(src,html);return@visit}
+            if(html.isEmpty()){errors.add(src.name+" · 未能访问或超时");return@visit}
             when(src.link){
                 campus->{
                     val links=shanghai.findAll(html).map {obio+it.groupValues[1]}.distinct().take(2).toList()
@@ -293,8 +317,8 @@ internal object JobSearch {
         val initialBoss=scopeCities.firstOrNull()?.let{report(boss,it)}
         if(initialBoss?.s("status") in listOf("需打开","访问失败")){
             for(c in scopeCities.drop(1))report(boss,c).put("status","需打开").put("info","平台要求验证，已停止继续请求。")
-        }else for((src,html) in fetch(scopeCities.drop(1).map{Page(Markets.catalog(2,it,slot),boss,it)}))marketplace(src,html)
-        for((src,html) in fetch(related.values.distinctBy{it.link})){
+        }else visit(scopeCities.drop(1).map{Page(Markets.catalog(2,it,slot),boss,it)},::marketplace)
+        visit(related.values.distinctBy{it.link}){src,html->
             val row=report(src.name,src.city)
             val entry=Markets.parse(html,src.link,src.city,now)
             if(entry!=null){status(row,"已核对");found+=entry}
@@ -313,20 +337,20 @@ internal object JobSearch {
         val data=d.raw.cloneJson()
         val existing=data.objects("jobs").toMutableList()
         var checked=0
-        for((src,html)in fetch(detail)){
-            if(html.isEmpty()){errors.add(src.name+" · 无法打开详情");continue}
+        visit(detail){src,html->
+            if(html.isEmpty()){errors.add(src.name+" · 无法打开详情");return@visit}
             val entry=if(labPage.matches(src.link))readShanghai(html,src.link,now) else readPost(html,src.link,src.city,now)
             val old=existing.firstOrNull {canonical(it.s("url"))==canonical(src.link)}
             if(entry==null){
                 if(old!=null || ("职位描述" !in html && "岗位要求" !in html))errors.add(src.name+" · 无法核对详情")
-                continue
+                return@visit
             }
             if(publicPost.matches(src.link))status(report("实习僧",src.city),"已核对")
             if(old==null)found.add(entry)
             else if(old.s("city")==src.city && old.s("state")!="下线"){
                 val previous=Job(old)
                 val current=Job(entry)
-                if(previous.contact.isNotBlank())continue
+                if(previous.contact.isNotBlank())return@visit
                 if(current.closed)old.put("state",entry.s("state"))
                 if(current.end!=null)old.put("deadline",entry.s("deadline"))
                 val differs=current.daily && (previous.days!=current.days||previous.months!=current.months||previous.pay!=current.pay)
@@ -368,11 +392,11 @@ internal object JobSearch {
             }
             if(!duplicate&&existing.size<2500){data.arr("jobs").put(row);existing.add(row);count++;channel?.apply{put("added",i("added")+1)}}
         }
-        val run=obj("time" to now,"source" to if(opening)"打开时更新" else "公开招聘快查",
+        val run=obj("time" to now,"source" to if(background)"手机后台更新" else if(opening)"打开时更新" else "公开招聘快查",
             "kind" to if(opening)win.kind else "手动","rid" to tag,"channels" to channels,"ok" to ok,
             "urls" to total.get(),"updated" to checked,"added" to count,"errors" to errors.distinct().take(29),"cities" to scopeCities,
             "note" to "检索 "+words.joinToString("、")+"。核对智联、实习僧、前程无忧、BOSS 和可访问的企业页面。仅有列表的岗位需核实。")
-        data.put("runs",JSONArray((listOf(run)+data.objects("runs")).take(180))).put("rev",data.i("rev")+1)
+        data.put("runs",JSONArray((listOf(run)+data.objects("runs").filterNot { it.s("rid")==tag }).take(180))).put("rev",data.i("rev")+1)
         validateSnapshot(data)
     }
 }

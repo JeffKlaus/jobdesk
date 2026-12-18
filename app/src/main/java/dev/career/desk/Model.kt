@@ -184,6 +184,8 @@ internal class Match(
         v.items("flags").filter { it in plan.filters }.forEach { blocks.add("已排除"+it) }
         if(v.flag("cet") && plan.raw.s("english")=="尚未确认通过") blocks.add("职位要求英语四级，档案尚未确认通过")
         if(v.i("years")>0) blocks.add("需要 "+v.i("years")+" 年工作经验")
+        val cohorts=v.items("cohorts")
+        if(cohorts.isNotEmpty() && plan.grad.take(4) !in cohorts)blocks.add("招聘届别为 "+cohorts.joinToString("、")+" 届")
         if(v.s("major")=="不符合") blocks.add("专业不在要求范围内")
         val degrees = listOf("大专","本科","硕士","博士")
         if(degrees.indexOf(v.s("degree"))>degrees.indexOf(plan.degree)) blocks.add("学历门槛为"+v.s("degree"))
@@ -195,6 +197,7 @@ internal class Match(
         } else if (j.pay.first>=plan.salary.first && j.pay.first>0) reasons.add("薪资下限达到你的月薪参考值。")
         if(v.s("major")=="匹配" && plan.major.isNotBlank()) reasons.add("专业和学历与招聘要求相关。")
         if(v.s("major")=="待确认") questions.add("招聘方是否接受当前专业？")
+        if(v.s("major")=="相近") questions.add("招聘方向相近，请确认是否接受"+plan.major.ifBlank { "当前" }+"专业。")
         if(have.isNotEmpty()) reasons.add("可以用"+have.take(3).joinToString("、")+"经历说明相关能力。")
         if(stale || v.s("health")!="已核对") questions.add(0,if(v.s("health")=="连接失败")"核验失败，请查看原文。" else "请重新核实原文和招聘状态。")
         if(older) questions.add("发布时间较早，先确认本期名额。")

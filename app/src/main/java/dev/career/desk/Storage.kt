@@ -25,7 +25,12 @@ internal fun id() = UUID.randomUUID().toString()
 internal fun String.singleLine(max:Int) = trim().replace(Regex("[\\r\\n]+")," ").take(max)
 
 /** Atomic encrypted cache. No cross-device credentials belong here. */
-internal class Locker(context:Context, private val alias:String="job-desk-v1") {
+internal interface FeedStore {
+    fun load(slot:String):Obj?
+    fun save(slot:String,data:Obj)
+}
+
+internal class Locker(context:Context, private val alias:String="job-desk-v1"):FeedStore {
     private val dir=context.noBackupFilesDir
     private val key:SecretKey by lazy {
         val ks=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -36,7 +41,7 @@ internal class Locker(context:Context, private val alias:String="job-desk-v1") {
             generateKey()
         }
     }
-    fun load(slot:String):Obj? {
+    override fun load(slot:String):Obj? {
         val f=AtomicFile(File(dir,"desk-$slot"))
         if (!f.baseFile.exists() && !File(f.baseFile.path+".bak").exists()) return null
         val b=f.readFully()
@@ -46,7 +51,7 @@ internal class Locker(context:Context, private val alias:String="job-desk-v1") {
         cipher.updateAAD(slot.toByteArray())
         return Obj(String(cipher.doFinal(b,13,b.size-13),Charsets.UTF_8))
     }
-    @Synchronized fun save(slot:String,data:Obj) {
+    @Synchronized override fun save(slot:String,data:Obj) {
         val f=AtomicFile(File(dir,"desk-$slot"))
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE,key)

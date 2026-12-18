@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 
@@ -45,11 +46,51 @@ internal class Workspace @JvmOverloads constructor(app:Application,initial:Desk?
     private val context get()=getApplication<Application>()
     private val cache get()=if(cloud) "remote" else "local"
 
-    init { if(initial==null)openCache() else { guides=initial.guides;desk=initial } }
+    var phoneTap by mutableStateOf("")
+        private set
+    fun readReport(token:String,settings:Boolean) {
+        if(!PhoneJobs.valid(context,token))return
+        phoneTap=if(settings)"settings" else "phoneReport"
+        presentReport()
+    }
+    fun presentReport() {
+        if(desk==null||login.isNotEmpty()||phoneTap.isEmpty())return
+        val destination=phoneTap
+        phoneTap=""
+        goto(destination)
+    }
+    private fun resetReports() {
+        phoneTap=""
+        PhoneJobs.resetIdentity(context)
+        viewModelScope.launch(Dispatchers.IO) { FeedLocks.disk.withLock {
+            if(locker.load(PhoneFeed.INBOX)?.s("scope")!=PhoneJobs.scope(context))locker.clear(PhoneFeed.INBOX)
+        } }
+    }
+    init {
+        if(initial==null){
+            openCache()
+            viewModelScope.launch {
+                var seen=FeedLocks.version.value
+                FeedLocks.version.collect { next ->
+                    if(seen==next)return@collect
+                    seen=next
+                    activeWork?.join()
+                    val previous=desk?:return@collect
+                    val slot=cache
+                    val refreshed=runCatching {withContext(Dispatchers.IO){
+                        FeedLocks.disk.withLock {
+                            locker.load(slot)?.takeIf { it.i("rev")>previous.raw.i("rev") }?.let { Desk(validateSnapshot(it),guides) }
+                        }
+                    }}.getOrNull()
+                    if(refreshed!=null && cache==slot && desk===previous)desk=refreshed
+                }
+            }
+        } else { guides=initial.guides;desk=initial }
+    }
     private fun openCache() {
         readyError=""
         viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) {
+            runCatching { withContext(Dispatchers.IO) { FeedLocks.disk.withLock {
                 guides=Obj(context.assetText("guides.json"))
                 val slot=cache
                 val data=locker.load(slot) ?: context.newDesk()
@@ -67,7 +108,7 @@ internal class Workspace @JvmOverloads constructor(app:Application,initial:Desk?
                     }
                 }
                 Desk(validateSnapshot(data),guides)
-            } }.onSuccess { desk=it }.onFailure { readyError="无法读取本机资料。原始数据仍保留，可以重试读取。" }
+            } } }.onSuccess { desk=it;presentReport() }.onFailure { readyError="无法读取本机资料。原始数据仍保留，可以重试读取。" }
         }
     }
     fun retry()=openCache()
@@ -110,9 +151,12 @@ internal class Workspace @JvmOverloads constructor(app:Application,initial:Desk?
     }
     private suspend fun adopt(value:Obj,slot:String=cache) {
         val d=withContext(Dispatchers.IO){
-            val verified=validateSnapshot(value)
-            locker.save(slot,verified)
-            Desk(verified,guides)
+            FeedLocks.disk.withLock {
+                val previous=if(slot=="remote"&&login.isEmpty())locker.load(slot) else null
+                val verified=validateSnapshot(if(previous!=null && previous.i("rev")>value.i("rev"))previous else value)
+                locker.save(slot,verified)
+                Desk(verified,guides)
+            }
         }
         desk=d
         if(slot=="remote"){lastRead=System.currentTimeMillis();networkNotice=""}
@@ -160,6 +204,7 @@ internal class Workspace @JvmOverloads constructor(app:Application,initial:Desk?
             try {
                 val data=port.exchange("data").getJSONObject("data")
                 if(!port.connected || bridge!==port || (migrating&&login!=port.origin))return@work
+                if(migrating)resetReports()
                 adopt(data,"remote")
                 prefs.edit().putString("site",port.origin).apply()
                 site=port.origin;cloud=true;paired=true;signInError="";networkNotice=""
@@ -177,16 +222,28 @@ internal class Workspace @JvmOverloads constructor(app:Application,initial:Desk?
     fun cancelLogin(){login="";signInError="";loginGeneration++}
     fun logout(){
         if(busy)return
+        resetReports()
         bridge=null;site="";cloud=false;paired=false;login="";networkNotice="";lastRead=0;desk=null
         prefs.edit().remove("site").apply()
         CookieManager.getInstance().removeAllCookies(null)
         android.webkit.WebStorage.getInstance().deleteAllData()
         resetNav()
-        viewModelScope.launch{withContext(Dispatchers.IO){locker.clear("remote")};openCache()}
+        viewModelScope.launch{withContext(Dispatchers.IO){FeedLocks.disk.withLock{locker.clear("remote")}};openCache()}
     }
     private suspend fun execute(a:Obj):Obj {
         val d=desk?:error("资料未加载")
-        if(!cloud){adopt(withContext(Dispatchers.Default) { updateLocal(d,a) });return Obj()}
+        if(!cloud){
+            desk=withContext(Dispatchers.IO){
+                FeedLocks.disk.withLock {
+                    val saved=locker.load("local")
+                    val base=if(saved!=null&&saved.i("rev")>d.raw.i("rev"))Desk(saved,guides) else d
+                    val next=updateLocal(base,a)
+                    locker.save("local",next)
+                    Desk(next,guides)
+                }
+            }
+            return Obj()
+        }
         val port=remote()
         val out=port.exchange("action",d.raw.i("rev"),a)
         out.optJSONObject("data")?.let { adopt(it) }
@@ -224,7 +281,16 @@ internal class Workspace @JvmOverloads constructor(app:Application,initial:Desk?
         val marker=if(opening)periodOf(System.currentTimeMillis(),original.plan.citiesEnabled).key else "public-$slot-"
         searching=true;searchNote=""
         viewModelScope.launch {
+            FeedLocks.search.lock()
             try{
+                if(cache!=key||pageSeed!=token||port!==bridge||login.isNotBlank())return@launch
+                // Background refresh may have completed while the UI was waiting for the lock.
+                val cached=if(opening)withContext(Dispatchers.IO) { FeedLocks.disk.withLock { locker.load(key) } } else null
+                if(cached!=null && cached.objects("runs").any {it.s("rid")==marker&&it.i("ok",1)>0}){
+                    if(cache==key&&pageSeed==token&&desk===original && cached.i("rev")>original.raw.i("rev"))
+                        desk=withContext(Dispatchers.Default){ Desk(validateSnapshot(cached),guides) }
+                    return@launch
+                }
                 val data=if(key=="remote")remote().exchange("action",original.raw.i("rev"),
                     obj("op" to "discover","slot" to slot,"opening" to opening)).getJSONObject("data")
                 else withContext(Dispatchers.IO) { if(opening)JobSearch.onOpen(original) else JobSearch.refresh(original,slot) }
@@ -255,7 +321,7 @@ internal class Workspace @JvmOverloads constructor(app:Application,initial:Desk?
                     if(e is CloudError&&e.code in listOf(401,403)){paired=false;networkNotice="登录已到期"}
                     if(!opening)tip(searchNote)
                 }
-            }finally{searching=false}
+            }finally{FeedLocks.search.unlock();searching=false}
         }
     }
     fun act(a:Obj,message:String="",success:()->Unit={})=work {
@@ -297,13 +363,15 @@ internal class Workspace @JvmOverloads constructor(app:Application,initial:Desk?
         val local=desk?.raw ?: return@work
         val imported=archive?:return@work
         require(!cloud)
-        withContext(Dispatchers.IO){locker.save("before-import",local)}
+        resetReports()
+        withContext(Dispatchers.IO){FeedLocks.disk.withLock{locker.save("before-import",local)}}
         adopt(imported,"local")
         resetNav();tip("已导入本机，可从设置恢复上一份")
     }
     fun undoImport()=work {
         require(!cloud)
         val before=withContext(Dispatchers.IO){locker.load("before-import")}?:error("没有可恢复的备份")
+        resetReports()
         adopt(before,"local");resetNav();tip("已恢复导入前的资料")
     }
     fun exportFile(uri:Uri,packet:Attachment?)=work {

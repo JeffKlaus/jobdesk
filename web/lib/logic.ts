@@ -26,9 +26,11 @@ export function evaluate(j:Job,d:Desk,t=Date.now()){
  no.push(...j.flags.filter(f=>p.hide.includes(f)).map(s=>'已排除'+s));
  if(j.cet&&p.english==='尚未确认通过')no.push('明确要求英语四级，档案尚未确认通过');
  if(j.years>0)no.push('至少 '+j.years+' 年岗位经验，实习不折算正式年限');
+ if(j.cohorts?.length&&!j.cohorts.includes(p.grad.slice(0,4)))no.push('招聘届别为 '+j.cohorts.join('、')+' 届');
  if(j.major==='不符合')no.push('专业不在要求范围内');
  if(['本科','硕士','博士'].indexOf(j.degree)>['本科','硕士','博士'].indexOf(p.degree))no.push('学历要求为'+j.degree+'及以上');
  if(j.major==='待确认')ask.push('需核实招聘方是否接受'+p.major+'专业。');
+ if(j.major==='相近')ask.push('招聘方向相近，请确认是否接受'+(p.major||'当前')+'专业。');
  if(j.degree==='待核实')ask.push('学历要求待核实。');
  if(intern){
  const available=monthN(p.grad)-Math.max(monthN(p.start),monthN(day(t).slice(0,7)))+1;

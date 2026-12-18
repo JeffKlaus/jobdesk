@@ -31,12 +31,16 @@ function jobBase(company:string,role:string,city:City,description:string,kind:Jo
  const subject=/生物科学|生物学|生物类|生物技术|生命科学/.test(description)?'生物相关':'专业范围待确认';
  const degree=s.degree==='待核实'?'学历待确认':s.degree;
  const years=s.years?'需核实 '+s.years+' 年经验要求':'未提取到明确工作年限';
- const majors=/生物科学|生命科学|生物学类|生物类/.test(description)?'相近':'待确认';
+ const majors=/生物科学|生命科学|生物学类|生物类|(?:生物技术|生物工程|生物学)[^。；]{0,30}(?:专业|在校|毕业|学历|方向)/.test(description)?'相近':'待确认';
+ const cohorts=Array.from(new Set(Array.from((role+' '+description).matchAll(/(?<![0-9])(?:20)?(2[0-9]|3[0-9])\s*届/g),m=>'20'+m[1]))).slice(0,6);
+ const campus=cohorts.length>0||/应届生|应届毕业生|校园招聘|校招/.test(role+' '+description);
+ const weekend=/(?:周六|星期六|周末)[^。；]{0,28}(?:值班|轮值|到岗|上班)/.test(description)&&!/(?:无需|无须|不用)(?:周六|星期六|周末)/.test(description);
+ if(/不(?:接受|招收|考虑)应届|仅限社招/.test(description))s.barriers.push('不接受应届生');
  const skillText=s.skills.length?'，涉及'+s.skills.slice(0,4).join('、'):'';
- return {id:'post-'+rnd(),...s,company,role,city,url,track,type:kind,health:'已核对',major:majors,
+ return {id:'post-'+rnd(),...s,company,role,city,url,track,type:kind,health:'已核对',major:majors,cohorts,campus,
      checked:now,first:now,state:'在列',source:'企业官网',unit:'月',contact:'',checkedNote:'来自公开招聘正文，金钱、地点与到岗时间请以原文或 HR 确认为准。',
      summary:track+'方向的'+kind+'岗位'+skillText+'。',requires:[degree,subject,years].join('，')+'。',
-     questions:['到岗安排、部门名额和实际工作内容是否与本人计划一致？'],priority:''}
+     questions:['到岗安排、部门名额和实际工作内容是否与本人计划一致？',...(weekend?['有周末到岗安排，请确认频率、调休和出勤要求。']:[])],priority:''}
 }
 function finish(v:any,now:number){
  if(!v)return;
@@ -145,7 +149,7 @@ export function parseOpening(html:string,url:string,city?:City,now=Date.now()){
  const closed=/当前职位已下线|职位已下架|职位已停止招聘|职位已关闭|职位已过期/.test(s.slice(0,500));
  if(!closed&&desc.length<16)return;
  const text=(location+' '+desc).slice(0,5200);
- const intern=/实习/.test(role+' '+location)||/总实习月数|实习岗位|实习时长/.test(s.slice(0,900));
+ const intern=/实习/.test(role.replace('研究实习员','')+' '+location)||/总实习月数|实习岗位|实习时长/.test(s.slice(0,900));
  const v=jobBase(org,role,place,text,intern?'实习':'正式',url,now);if(!v)return;
  const edu=location.match(/不限学历|学历不限|大专|本科|硕士|博士/)?.[0]||v.degree;
  const degree=/不限/.test(edu)?'不限':edu;
@@ -168,7 +172,7 @@ export function parseOpening(html:string,url:string,city?:City,now=Date.now()){
  const shifts=/轮班|倒班|两班倒|夜班/.test(desc)&&!/无夜班|无需倒班/.test(desc);
  const skills=Array.from(new Set([...v.skills,...['PCR','ELISA','HPLC','GMP','Excel','SOP'].filter(x=>desc.toUpperCase().includes(x.toUpperCase())&&!v.skills.some(y=>y.includes(x)))]));
  const qs=[...v.questions,...(shifts?['需要轮班，请确认夜班频率和连续时长。']:[]),...(room==='提供'?['宿舍是否收费，水电如何结算？']:[]),...(/尽快到岗|天内到岗/.test(desc)?['招聘方希望尽快到岗，请核对最早入职日。']:[])];
- const years=Number(location.match(/([1-9])(?:[-~至][1-9])?年(?:经验|以上|\s|$)/)?.[1]||0);
+ const years=Math.max(Number(location.match(/([1-9])(?:[-~至][1-9])?年(?:经验|以上|\s|$)/)?.[1]||0),Number(desc.match(/([1-9])\s*年(?:及)?以上[^。；，]{0,18}(?:工作|岗位|行业)经验/)?.[1]||0));
  return finish({...v,via:board,source:'招聘平台',state:closed?'下线':'在列',degree,room,mealCredit,skills:skills.slice(0,18),
    district:location.match(/(?:上海|赣州|广州|深圳)市?[·\s-]*([\u4e00-\u9fa5]{1,8}[区县])/)?.[1]||'',
    days:intern?days:0,months:intern&&months<=36?months:0,unit:daily?'天':'月',pay,
@@ -195,7 +199,7 @@ export function listPostings(html:string,board:Board,city:City){
 
 type Grab=(url:string,timeout:number)=>Promise<string>;
 type Target={city:City,link:string,kind:'platform'|'company'};
-export async function discover(d:Desk,input:unknown,grab:Grab=publicHtml,opening=false){
+export async function discover(d:Desk,input:unknown,grab:Grab=publicHtml,opening=false,phone=false){
  const now=Date.now(),win=windowOf(now,d.profile.cities);
  const slot=opening?win.slot:z.number().int().min(0).max(subjects.length-1).parse(input);
  const words=subjects[slot];
@@ -365,7 +369,7 @@ export async function discover(d:Desk,input:unknown,grab:Grab=publicHtml,opening
    const err=notes.some(n=>n.startsWith(city+' · ')&&words.some(w=>n.includes(w)));
    row.status=entries.length?'已核对':err?'访问失败':'未命中';
  }
- const run:Run={time:now,kind:opening?win.kind:'手动',source:opening?'打开时更新':'公开招聘快查',urls,ok,channels,added,updated,errors:[...new Set(notes)].slice(0,29),rid,cities:places,
+ const run:Run={time:now,kind:opening?win.kind:'手动',source:opening?(phone?'手机后台更新':'打开时更新'):'公开招聘快查',urls,ok,channels,added,updated,errors:[...new Set(notes)].slice(0,29),rid,cities:places,
    note:'检索 '+words.join('、')+'。核对智联、实习僧、前程无忧、BOSS 和可访问的企业页面。仅有列表的职位需验证，平台受限时可打开原站。'};
  d.runs.unshift(run);d.runs.length=Math.min(180,d.runs.length);
  return run

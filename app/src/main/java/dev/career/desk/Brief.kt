@@ -72,7 +72,12 @@ internal fun Desk.alerts(evening:Boolean):List<Notice> {
             NavRow("查看核验记录",icon=R.drawable.ic_clock3,last=true){w.goto("source")}
         }
         V(10)
-        Info(if(w.autoLoad)"北京时间 08:00 和 20:00 后首次打开时更新。" else "已暂停打开时更新，可手动查找。",Modifier.padding(horizontal=4.dp))
+        val phone=phoneState()
+        Info(when {
+            phone.enabled -> if(phone.allowed)"已开启早晚后台找岗，有合适的新岗位会提醒。" else "已开启早晚后台找岗，系统通知已关闭。"
+            w.autoLoad -> "北京时间 08:00 和 20:00 后首次打开时更新。"
+            else -> "自动更新已暂停，可手动查找。"
+        },Modifier.padding(horizontal=4.dp))
     }
 }
 

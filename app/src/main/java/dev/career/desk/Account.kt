@@ -22,9 +22,8 @@ import org.json.JSONArray
     val p=d.plan
     val title=p.name.ifEmpty{"我的档案"}
     val source=when {w.paired->"已同步"; w.cloud->"离线副本";else->"仅本机"}
-    Page("我的",tools={
-        CircleAction(R.drawable.ic_slidershorizontal,"同步与设置"){w.goto("settings")}
-    }){
+    val phone=phoneState()
+    Page("我的"){
         Panel(Modifier.press { w.goto("profile","资料") }){
             Row(verticalAlignment=Alignment.CenterVertically){
                 T(title,24,C.ink,Bold,Modifier.weight(1f))
@@ -37,6 +36,15 @@ import org.json.JSONArray
             V(4)
             T(p.citiesEnabled.joinToString("、"),14,C.gray)
         }
+        V(13)
+        Column(Modifier.panel) {
+            val note=when{
+                !phone.enabled -> "早晚后台找岗与通知"
+                !phone.allowed -> "后台找岗已开启，通知未允许"
+                else -> "早晚找岗已开启"
+            }
+            NavRow("同步与设置",note,R.drawable.ic_slidershorizontal,source,last=true){w.goto("settings")}
+        }
         V(19);Header("求职档案")
         Column(Modifier.panel) {
             NavRow("经历与技能","按实际参与程度写进简历",R.drawable.ic_filetext,p.facts.size.toString()+" 项"){w.goto("profile","经历")}
@@ -46,13 +54,7 @@ import org.json.JSONArray
         V(19);Header("数据与服务")
         Column(Modifier.panel) {
             NavRow("与 ChatGPT 协作",icon=R.drawable.ic_sparkles){w.goto("assistant")}
-            NavRow("岗位来源",icon=R.drawable.ic_globe){w.goto("source")}
-            NavRow("同步与设置",icon=if(w.paired)R.drawable.ic_cloudcheck else R.drawable.ic_cloud,value=source,last=true){w.goto("settings")}
-        }
-        if(!w.cloud && w.defaultSite.isNotEmpty()){
-            V(16)
-            Action("登录私人空间",Modifier.fillMaxWidth(),enabled=!w.busy){w.startLogin(w.defaultSite)}
-            V(8);Info("使用个人账号同步电脑里的档案与投递进度。本机档案单独保留。",Modifier.padding(horizontal=5.dp))
+            NavRow("岗位来源",icon=R.drawable.ic_globe,last=true){w.goto("source")}
         }
     }
 }
@@ -259,6 +261,8 @@ private fun validatePlan(p:Obj,cloud:Boolean):String? {
     val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {uri->if(uri!=null)w.exportFile(uri,null)}
     val read=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {uri->if(uri!=null)w.importFile(uri)}
     Page("同步与设置",compact=true){
+        BackgroundSettings()
+        V(18)
         Header("私人空间")
         Panel {
             val paired=w.paired
@@ -292,15 +296,13 @@ private fun validatePlan(p:Obj,cloud:Boolean):String? {
         }
         V(18);Header("交互")
         Panel{
-            Option("打开时更新岗位",w.autoLoad,"每天 08:00、20:00 后第一次打开或返回时检索。按北京时间划分，关闭应用后不会唤醒。"){ w.changeFeed(it) }
-            DividerLine(0)
             Option("减弱动态效果",reduced.value,"保留淡入淡出，减少位移、回弹和折射。"){
                 reduced.value=it;prefs.edit().putBoolean("reduce",it).apply()
             }
         }
         V(18)
         Column(Modifier.panel){
-            NavRow("隐私与开源许可",icon=R.drawable.ic_shieldcheck,value="0.2.0",last=true){w.goto("licenses")}
+            NavRow("隐私与开源许可",icon=R.drawable.ic_shieldcheck,value="0.3.0",last=true){w.goto("licenses")}
         }
     }
     if(exporting) Prompt("导出私人资料","文件包含联系方式、投递记录和沟通摘要，保存后是明文。请保存在你信任的位置。","选择保存位置",dismiss={exporting=false}){

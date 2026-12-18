@@ -107,6 +107,30 @@ class ScreenTest {
         compose.onNodeWithText("同步与设置").performClick()
         capture("settings")
     }
+    @Test fun backgroundControls() {
+        val app=ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(PhoneNotices.manager(app)).setNotificationsEnabled(true)
+        compose.runOnIdle { w.goto("settings") }
+        capture("phone-off")
+        compose.onNodeWithText("早晚后台找岗").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertTrue(PhoneJobs.active(app))
+        compose.runOnIdle { PhoneFeed.status(app,System.currentTimeMillis(),"新增 2 · 复核 6 · 已提醒 1") }
+        capture("phone-on")
+        compose.onNodeWithText("有合适的新岗位时提醒").assertIsDisplayed()
+        compose.onNodeWithText("后台试跑").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertTrue(PhoneJobs.probing(app))
+        compose.runOnIdle { dark=true }
+        capture("phone-dark")
+        compose.onNodeWithText("早晚后台找岗").performClick()
+        compose.waitForIdle()
+        assertFalse(PhoneJobs.active(app))
+        assertFalse(PhoneJobs.probing(app))
+        compose.onNodeWithText("后台试跑").assertDoesNotExist()
+    }
+
     @Test fun illustrativePortfolio() {
         // Invented fixtures exist only inside this test. All links resolve to example.org.
         val app=ApplicationProvider.getApplicationContext<Application>()

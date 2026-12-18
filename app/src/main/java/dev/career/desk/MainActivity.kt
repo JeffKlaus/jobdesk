@@ -57,9 +57,10 @@ class MainActivity : ComponentActivity(){
                     else SystemBarStyle.light(android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle=style,navigationBarStyle=style)
             }
-            LaunchedEffect(state.desk!=null,state.paired,state.autoLoad,state.cloud,state.login,state.incoming) {
+            LaunchedEffect(state.desk!=null,state.paired,state.autoLoad,state.cloud,state.login,state.incoming,state.phoneTap) {
                 if(state.desk!=null&&state.login.isEmpty()) {
                     state.presentShared()
+                    state.presentReport()
                     if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))state.openFeed()
                 }
             }
@@ -67,6 +68,10 @@ class MainActivity : ComponentActivity(){
         }
     }
     private fun readShare(intent:Intent?){
+        if(intent?.action==PhoneNotices.ACTION){
+            runCatching { state.readReport(intent.getStringExtra("scope").orEmpty(),intent.getBooleanExtra("settings",false)) }
+            return
+        }
         if(intent?.action!=Intent.ACTION_SEND||intent.type!="text/plain")return
         val text=runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.take(8000)?.toString().orEmpty() }.getOrDefault("")
         if(text.isNotBlank()){ state.incoming=text;state.presentShared() }
@@ -74,7 +79,12 @@ class MainActivity : ComponentActivity(){
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent);readShare(intent)
     }
-    override fun onResume(){super.onResume();state.tick();state.openFeed()}
+    override fun onResume(){
+        super.onResume()
+        PhoneJobs.repair(applicationContext)
+        state.tick()
+        state.openFeed()
+    }
 }
 
 @Composable internal fun DeskApp(w:Workspace,dark:Boolean) {
@@ -310,6 +320,7 @@ internal val LocalExit=staticCompositionLocalOf<()->Unit> { {} }
         "library"->Library(r)
         "detail"->Detail(r.id)
         "brief"->Brief()
+        "phoneReport"->PhoneReport()
         "source"->Sources()
         "add"->NewJob()
         "material"->JobMaterials(r.id)

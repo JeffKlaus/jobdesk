@@ -38,7 +38,7 @@ export function Brief(){
    <Card title="数据更新时间">
     <Line title={discovering?"正在查找岗位…":feedError||rollup(last)} note={last?timeTag(last.time)+' · '+last.kind+' · 新增 '+last.added+' 条记录':'尚未更新'} onClick={el=>nav('source',{},el)}/>
     <Line title="查找新岗位" note="检查各平台，或交给 ChatGPT 深入检索。" onClick={el=>nav('assistant',{},el)}/>
-    <p className="hint">新增按首次收录统计。{autoLoad?"北京时间 08:00 和 20:00 后首次打开或返回时检查，关闭后不推送。":"已暂停打开时更新，可手动查找。"}</p>
+    <p className="hint">新增按首次收录统计。{autoLoad?"网页在北京时间 08:00 和 20:00 后首次打开或返回时检索。后台找岗和通知可在安卓 App 中开启。":"已暂停打开时更新，可手动查找。"}</p>
    </Card>
  </Shell>
 }
